@@ -50,6 +50,7 @@ const artifactFormatSchema = z.enum([
   "pe",
   "dos-mz",
   "dos-com",
+  "nes",
   "hopper",
   "analysis-database",
   "ipa",

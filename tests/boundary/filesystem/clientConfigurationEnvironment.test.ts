@@ -1,3 +1,7 @@
+import {
+  expectClientConfigured,
+  expectClientUnchanged,
+} from "../../support/clientConfiguration.js";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -48,9 +52,7 @@ it.each([
     expect(
       await inspectClientConfiguration(client, providers, command),
     ).toMatchObject({ status: "update" });
-    expect(
-      await configureClientConfiguration(client, providers, command),
-    ).toMatchObject({ status: "configured" });
+    await expectClientConfigured(client, providers, command);
     const configured = await readFile(configPath, "utf8");
     const parsed = parseClientConfiguration(configured, format);
     expect(effectiveClientServer(parsed, "rea")).toMatchObject({
@@ -69,9 +71,7 @@ it.each([
     expect(
       await inspectClientConfiguration(client, providers, command),
     ).toEqual({ status: "already_current" });
-    expect(
-      await configureClientConfiguration(client, providers, command),
-    ).toEqual({ status: "unchanged" });
+    await expectClientUnchanged(client, providers, command);
     expect(await readFile(configPath, "utf8")).toBe(configured);
   },
 );
@@ -92,9 +92,7 @@ it("retains legacy OpenCode environment when migrating into a native server tabl
       },
     }),
   );
-  expect(
-    await configureClientConfiguration(client, {}, ["rea", "mcp"]),
-  ).toMatchObject({ status: "configured" });
+  await expectClientConfigured(client, {}, ["rea", "mcp"]);
   const parsed = parseClientConfiguration(
     await readFile(configPath, "utf8"),
     "opencode",
@@ -103,9 +101,7 @@ it("retains legacy OpenCode environment when migrating into a native server tabl
   expect(parsed.servers.rea).toEqual(
     clientRegistrationEntry("opencode_v2", ["rea", "mcp"], custom),
   );
-  expect(
-    await configureClientConfiguration(client, {}, ["rea", "mcp"]),
-  ).toEqual({ status: "unchanged" });
+  await expectClientUnchanged(client, {}, ["rea", "mcp"]);
 });
 
 it.each([

@@ -1,3 +1,4 @@
+import { expectClientUnchanged } from "../../support/clientConfiguration.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -56,9 +57,7 @@ describe("additional client configuration dialects", () => {
     await mkdir(client.markerPath ?? home, { recursive: true });
     const configured = await configureClientConfiguration(client, {}, command);
     expect(configured.status).toBe("configured");
-    expect(await configureClientConfiguration(client, {}, command)).toEqual({
-      status: "unchanged",
-    });
+    await expectClientUnchanged(client, {}, command);
 
     const text = await readFile(client.configPath, "utf8");
     const document = parseJsonc(text) as Record<string, unknown>;
@@ -221,9 +220,7 @@ describe("OpenCode V2 native server table", () => {
     expect(
       (await configureClientConfiguration(client, {}, command)).status,
     ).toBe("configured");
-    expect(await configureClientConfiguration(client, {}, command)).toEqual({
-      status: "unchanged",
-    });
+    await expectClientUnchanged(client, {}, command);
     const text = await readFile(client.configPath, "utf8");
     expect(text).toContain("// Default timeouts are not a server.");
     expect(text).toContain("// An independently managed server.");

@@ -11,6 +11,7 @@ import { cliTest } from "../../support/cli/cliFixture.js";
 
 cliTest.for(["CLI", "stdio MCP"] as const)(
   "keeps dependency manifests out of application roots and Electron entries through %s",
+  { timeout: 45_000 },
   async (surface, { cli }) => {
     const root = await createTestTempDirectory("rea-application-manifest-");
     const dependency = join(root, "node_modules", "dep");

@@ -1,5 +1,6 @@
 import { analysisErrorWithCleanupFailure } from "../domain/analysisErrorCleanup.js";
 import { fileURLToPath } from "node:url";
+import canonicalize from "canonicalize";
 
 import {
   createAnalysisExecution,
@@ -17,6 +18,13 @@ import {
   ghidraProfileLanguageOverride,
   sameGhidraLanguageOverride,
 } from "./GhidraAnalysisProfile.js";
+import {
+  GHIDRA_NES_COMPILER_SPEC_ID,
+  GHIDRA_NES_LANGUAGE_ID,
+  ghidraNesLimitations,
+  ghidraNesProfileParameters,
+  ghidraNesUnsupportedReason,
+} from "./GhidraNesProfile.js";
 import type { AnalysisProfileCommitment } from "../domain/analysisProfile.js";
 import type { BinaryTarget } from "../domain/binaryTargetTypes.js";
 import {
@@ -353,6 +361,23 @@ export const createGhidraProviderClient = (input: {
   );
   if (!prerequisites.ok) return unavailableClient(prerequisites.error);
   const committedProfile = prerequisites.value.profile;
+  if (
+    target.format === "nes" &&
+    (config.ghidraLanguageOverride !== undefined ||
+      Object.entries(ghidraNesProfileParameters(target)).some(
+        ([key, value]) =>
+          canonicalize(committedProfile.parameters[key]) !==
+          canonicalize(value),
+      ))
+  )
+    return unavailableClient(
+      new ProviderAdapterError("ghidra", "open_binary", {
+        diagnostics: {
+          reason:
+            "The committed NES profile does not match the admitted mapper bank layout; reopen the target without a generic language override.",
+        },
+      }),
+    );
   const extensionProfile = ghidraExtensionSchema
     .array()
     .safeParse(committedProfile.parameters.analysis_extensions ?? []);
@@ -416,6 +441,7 @@ export const createGhidraProviderClient = (input: {
   // Replaced by the reported outcome once the session handshake is checked.
   const seedLimitations: string[] = [...ghidraSeedLimitations(seeds)];
   const targetLimitations = [
+    ...ghidraNesLimitations(target),
     ...(target.format === "dos-mz"
       ? [
           "DOS MZ uses 16-bit x86 real mode with the Ghidra load segment 0x1000. Returned addresses are linear byte coordinates; they do not identify a unique segment:offset alias.",
@@ -446,6 +472,14 @@ export const createGhidraProviderClient = (input: {
       ),
       ...(target.format === "dos-mz" ? { dosMz: true } : {}),
       ...(target.format === "dos-com" ? { dosCom: true } : {}),
+      ...(target.format === "nes"
+        ? {
+            nes: target.nes,
+            ...(target.nesPrgViews === undefined
+              ? {}
+              : { nesPrgViews: target.nesPrgViews }),
+          }
+        : {}),
       ...(languageOverride === undefined ? {} : { languageOverride }),
       ...(seeds === undefined ? {} : { analysisSeeds: seeds }),
       platform: installation.platform,
@@ -462,19 +496,24 @@ export const createGhidraProviderClient = (input: {
         : "unix-socket",
     providerVersion: prerequisites.value.providerVersion,
     profileDigest: committedProfile.digest,
-    ...(["dos-mz", "dos-com"].includes(target.format)
+    ...(target.format === "nes"
       ? {
-          expectedLanguageId: "x86:LE:16:Real Mode",
-          expectedCompilerSpecId: "default",
+          expectedLanguageId: GHIDRA_NES_LANGUAGE_ID,
+          expectedCompilerSpecId: GHIDRA_NES_COMPILER_SPEC_ID,
         }
-      : languageOverride === undefined
-        ? {}
-        : {
-            expectedLanguageId: languageOverride.languageId,
-            ...(languageOverride.compilerSpecId === undefined
-              ? {}
-              : { expectedCompilerSpecId: languageOverride.compilerSpecId }),
-          }),
+      : ["dos-mz", "dos-com"].includes(target.format)
+        ? {
+            expectedLanguageId: "x86:LE:16:Real Mode",
+            expectedCompilerSpecId: "default",
+          }
+        : languageOverride === undefined
+          ? {}
+          : {
+              expectedLanguageId: languageOverride.languageId,
+              ...(languageOverride.compilerSpecId === undefined
+                ? {}
+                : { expectedCompilerSpecId: languageOverride.compilerSpecId }),
+            }),
     ...(context === undefined ? {} : { runId: context.runId }),
     logger: logger.child({ layer: "ghidra-bridge" }),
   });
@@ -742,6 +781,16 @@ const ghidraClientPrerequisites = (
     );
   if (profile === undefined || profile.provider.id !== "ghidra")
     return err(new ProviderAdapterError("ghidra", "health"));
+  if (target.format === "nes") {
+    const reason =
+      installation.platform === "win32"
+        ? "Windows Ghidra P0 accepts PE targets only."
+        : ghidraNesUnsupportedReason(target);
+    if (reason !== null)
+      return err(
+        new AnalysisCapabilityUnavailableError("ghidra", "health", reason),
+      );
+  }
   return ok({
     analyzeHeadlessPath: installation.analyzeHeadlessPath,
     javaHome: installation.javaHome,

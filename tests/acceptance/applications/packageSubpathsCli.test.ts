@@ -13,6 +13,7 @@ import { cliTest } from "../../support/cli/cliFixture.js";
 
 cliTest.for(["CLI", "stdio MCP"] as const)(
   "resolves package subpaths with source provenance through %s",
+  { timeout: 45_000 },
   async (surface, { cli }) => {
     const root = await createTestTempDirectory("rea-package-subpaths-");
     const source = [

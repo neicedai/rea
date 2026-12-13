@@ -244,7 +244,8 @@ describe("live server identity over MCP", () => {
         session.close(),
       ]);
     }
-  }, 10_000);
+    // The default SDK negotiates and validates the complete tool catalog.
+  }, 60_000);
 });
 
 describe("active-target availability over MCP", () => {
@@ -302,7 +303,7 @@ describe("active-target availability over MCP", () => {
         session.close(),
       ]);
     }
-  }, 10_000);
+  }, 60_000);
 });
 
 const PLIST_XML =

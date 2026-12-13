@@ -1,9 +1,9 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
 import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { expect, it } from "vitest";
 import { z } from "zod";
 
@@ -14,7 +14,7 @@ import { err, ok } from "../../../src/domain/result.js";
 import { ProviderAdapterError } from "../../../src/domain/providerAdapterError.js";
 import type { NativeCallTracer } from "../../../src/native/LldbCallTracer.js";
 import { NativeMacOSProvider } from "../../../src/native/NativeMacOSProvider.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { NativeFixtureRunner } from "../../fixtures/nativeCommands.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
@@ -96,13 +96,12 @@ it("routes observe_native_calls through MCP with schema-checked input and output
       () => tracer,
     ),
   );
-  const server = createServer({ kind: "session", session });
-  const client = new Client({ name: "native-calls-mcp-test", version: "1" });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
+  const { client, close: closeMcp } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "native-calls-mcp-test", version: "1" },
+  });
+
   try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
     const opened = await client.callTool({
       name: "open_binary",
       arguments: { path },
@@ -139,8 +138,7 @@ it("routes observe_native_calls through MCP with schema-checked input and output
     expect(rejected.isError).toBe(true);
     expect(tracer.calls).toBe(1);
   } finally {
-    await client.close();
-    await server.close();
+    await closeMcp();
   }
 });
 
@@ -259,16 +257,15 @@ it.each([
         () => tracer,
       ),
     );
-    const server = createServer({ kind: "session", session });
-    const client = new Client({
-      name: "native-calls-partial-mcp-test",
-      version: "1",
+    const { client, close: closeMcp } = await createApplicationMcpHarness({
+      session,
+      identity: {
+        name: "native-calls-partial-mcp-test",
+        version: "1",
+      },
     });
-    const [clientTransport, serverTransport] =
-      InMemoryTransport.createLinkedPair();
+
     try {
-      await server.connect(serverTransport);
-      await client.connect(clientTransport);
       const opened = await client.callTool({
         name: "open_binary",
         arguments: { path },
@@ -324,8 +321,7 @@ it.each([
         },
       });
     } finally {
-      await client.close();
-      await server.close();
+      await closeMcp();
     }
   },
 );

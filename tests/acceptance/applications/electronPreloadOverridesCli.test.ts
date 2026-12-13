@@ -60,6 +60,7 @@ const scenarios = [
 
 cliTest.for(["CLI", "stdio MCP"] as const)(
   "reports effective preload overrides through %s without executing source",
+  { timeout: 45_000 },
   async (surface, { cli }) => {
     const root = await createTestTempDirectory("rea-preload-overrides-");
     const sourceLines = scenarios.map(

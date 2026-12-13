@@ -1,3 +1,7 @@
+import {
+  expectClientConfigured,
+  expectClientUnchanged,
+} from "../../support/clientConfiguration.js";
 import { lstat, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -67,13 +71,11 @@ describe("JSON client configuration transaction: writing configuration through s
     await writeFile(targetPath, original);
     await symlink(targetPath, configPath);
 
-    expect(
-      await configureClientConfiguration({
-        name: "cursor",
-        configPath,
-        format: "json",
-      }),
-    ).toMatchObject({ status: "configured" });
+    await expectClientConfigured({
+      name: "cursor",
+      configPath,
+      format: "json",
+    });
     expect((await lstat(configPath)).isSymbolicLink()).toBe(true);
     expect(await readFile(`${configPath}.rea.backup`, "utf8")).toBe(original);
     expect(JSON.parse(await readFile(targetPath, "utf8"))).toMatchObject({
@@ -85,14 +87,10 @@ describe("JSON client configuration transaction: writing configuration through s
         },
       },
     });
-    expect(
-      await configureClientConfiguration({
-        name: "cursor",
-        configPath,
-        format: "json",
-      }),
-    ).toEqual({
-      status: "unchanged",
+    await expectClientUnchanged({
+      name: "cursor",
+      configPath,
+      format: "json",
     });
   });
 
@@ -126,14 +124,10 @@ describe("JSON client configuration transaction: keeping matching configuration 
       configPath,
       `${JSON.stringify({ mcpServers: { rea: { command: "npx", args: ["-y", pinnedPackage, "mcp"] } } })}\n`,
     );
-    expect(
-      await configureClientConfiguration({
-        name: "cursor",
-        configPath,
-        format: "json",
-      }),
-    ).toEqual({
-      status: "unchanged",
+    await expectClientUnchanged({
+      name: "cursor",
+      configPath,
+      format: "json",
     });
     await expect(
       readFile(`${configPath}.rea.backup`, "utf8"),
@@ -159,15 +153,13 @@ describe("JSON client configuration transaction: keeping matching configuration 
       })}\n`,
     );
 
-    expect(
-      await configureClientConfiguration(
-        { name: "cursor", configPath, format: "json" },
-        {
-          GHIDRA_INSTALL_DIR: "/opt/ghidra",
-          JAVA_HOME: "/usr/lib/jvm/jdk-21",
-        },
-      ),
-    ).toEqual({ status: "unchanged" });
+    await expectClientUnchanged(
+      { name: "cursor", configPath, format: "json" },
+      {
+        GHIDRA_INSTALL_DIR: "/opt/ghidra",
+        JAVA_HOME: "/usr/lib/jvm/jdk-21",
+      },
+    );
     await expect(
       readFile(`${configPath}.rea.backup`, "utf8"),
     ).rejects.toThrow();
@@ -210,12 +202,8 @@ describe("JSON client configuration migration and provider paths", () => {
     const client = { name: "cursor", configPath, format: "json" } as const;
     const original = "{}\n";
     await writeFile(configPath, original);
-    expect(
-      await configureClientConfiguration(client, {
-        HOPPER_LAUNCHER_PATH: hopperPath,
-      }),
-    ).toMatchObject({
-      status: "configured",
+    await expectClientConfigured(client, {
+      HOPPER_LAUNCHER_PATH: hopperPath,
     });
     expect(JSON.parse(await readFile(configPath, "utf8"))).toMatchObject({
       mcpServers: {
@@ -226,18 +214,12 @@ describe("JSON client configuration migration and provider paths", () => {
         },
       },
     });
-    expect(
-      await configureClientConfiguration(client, {
-        HOPPER_LAUNCHER_PATH: hopperPath,
-      }),
-    ).toEqual({
-      status: "unchanged",
+    await expectClientUnchanged(client, {
+      HOPPER_LAUNCHER_PATH: hopperPath,
     });
-    expect(
-      await configureClientConfiguration(client, {
-        HOPPER_LAUNCHER_PATH: "/opt/hopper/bin/Hopper",
-      }),
-    ).toMatchObject({ status: "configured" });
+    await expectClientConfigured(client, {
+      HOPPER_LAUNCHER_PATH: "/opt/hopper/bin/Hopper",
+    });
     expect(await readFile(`${configPath}.rea.backup`, "utf8")).toBe(original);
   });
 
@@ -250,11 +232,7 @@ describe("JSON client configuration migration and provider paths", () => {
       JAVA_HOME: "/usr/lib/jvm/jdk-21",
     };
 
-    expect(
-      await configureClientConfiguration(client, environment),
-    ).toMatchObject({
-      status: "configured",
-    });
+    await expectClientConfigured(client, environment);
     expect(JSON.parse(await readFile(configPath, "utf8"))).toMatchObject({
       mcpServers: {
         rea: {
@@ -265,9 +243,7 @@ describe("JSON client configuration migration and provider paths", () => {
         },
       },
     });
-    expect(await configureClientConfiguration(client, environment)).toEqual({
-      status: "unchanged",
-    });
+    await expectClientUnchanged(client, environment);
   });
 
   it("refuses malformed existing JSON without overwriting it", async () => {

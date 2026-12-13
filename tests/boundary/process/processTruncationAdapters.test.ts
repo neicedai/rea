@@ -1,16 +1,17 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { execFile } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { expect, onTestFinished } from "vitest";
+
+import { expect } from "vitest";
 import { parseEvidence } from "../../../src/domain/evidence.js";
 import { compareProcessCaptures } from "../../../src/domain/process/processComparison.js";
 import { parseProcessCapture } from "../../../src/domain/process/processCaptureParsing.js";
 import { processCaptureSchema } from "../../../src/domain/process/processCapture.js";
 import { processSourceTruncated } from "../../../src/domain/process/processCaptureCoverage.js";
 import { compareProcessTraces } from "../../../src/domain/process/processTraceComparison.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { itWithCaptureCapability } from "./processCaptureCapability.js";
@@ -40,17 +41,11 @@ const capture = async (
   const session = createTestBinarySession(() => {
     throw new Error("Capture must not launch a binary provider");
   });
-  const server = createServer({ kind: "session", session });
-  const client = new Client({ name: "truncation-coverage", version: "1" });
-  onTestFinished(async () => {
-    await client.close();
-    await server.close();
-    await session.close();
+  const { client } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "truncation-coverage", version: "1" },
   });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+
   const result = await client.callTool({
     name: "capture_process_scenario",
     arguments: scenario,
@@ -150,7 +145,7 @@ itWithCaptureCapability.each(["cli", "mcp"] as const)(
       }),
     ).toBe(false);
   },
-  20_000,
+  45_000,
 );
 
 itWithCaptureCapability.each(["cli", "mcp"] as const)(
@@ -207,7 +202,7 @@ itWithCaptureCapability.each(["cli", "mcp"] as const)(
       exit: "unchanged",
     });
   },
-  20_000,
+  45_000,
 );
 
 itWithCaptureCapability.each(["cli", "mcp"] as const)(
@@ -257,19 +252,21 @@ itWithCaptureCapability.each(["cli", "mcp"] as const)(
       first_divergence: { status: "unknown" },
     });
   },
-  20_000,
+  45_000,
 );
 
 itWithCaptureCapability.each(["cli", "mcp"] as const)(
   "reports process sample-limit exhaustion without erasing other dimensions through %s",
   async (adapter) => {
     const root = await createTestTempDirectory("rea-process-budget-");
+    // Keep the delayed child observable across native identity initialization
+    // and a full host-table sample. This case measures retention, not exit latency.
     const result = await capture(adapter, {
       executable: process.execPath,
       working_directory: root,
       arguments: [
         "-e",
-        "setTimeout(()=>require('node:child_process').spawn(process.execPath,['-e','setTimeout(()=>{},800)'],{stdio:'ignore'}),100);console.log('ready')",
+        "setTimeout(()=>require('node:child_process').spawn(process.execPath,['-e','setTimeout(()=>{},10000)'],{stdio:'ignore'}),100);console.log('ready')",
       ],
       limits: { processes: 1 },
     });
@@ -289,5 +286,5 @@ itWithCaptureCapability.each(["cli", "mcp"] as const)(
       process: "unknown",
     });
   },
-  20_000,
+  45_000,
 );

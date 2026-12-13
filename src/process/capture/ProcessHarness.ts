@@ -312,6 +312,7 @@ const startCaptureRuntime = async (
       limit: scenario.limits.processes,
       samples: options.samples,
       recordEvent: options.recordEvent,
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
     return {
       renderer,

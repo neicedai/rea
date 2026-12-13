@@ -1,10 +1,11 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { ok as resultOk } from "../../../src/domain/result.js";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+
 import { describe, expect, it } from "vitest";
 
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { createEvidenceBundle } from "../../../src/domain/evidenceBundle.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { observed } from "../../fixtures/analysisExecution.js";
 
 describe("reconstruction obligation ledger MCP parity", () => {
@@ -13,13 +14,12 @@ describe("reconstruction obligation ledger MCP parity", () => {
       execute: () => Promise.resolve(observed(null)),
       close: () => Promise.resolve(resultOk(null)),
     }));
-    const server = createServer({ kind: "session", session });
-    const client = new Client({ name: "obligation-ledger-test", version: "1" });
-    const [clientTransport, serverTransport] =
-      InMemoryTransport.createLinkedPair();
+    const { client, close: closeMcp } = await createApplicationMcpHarness({
+      session,
+      identity: { name: "obligation-ledger-test", version: "1" },
+    });
+
     try {
-      await server.connect(serverTransport);
-      await client.connect(clientTransport);
       const result = await client.callTool({
         name: "build_reconstruction_obligation_ledger",
         arguments: {
@@ -45,9 +45,7 @@ describe("reconstruction obligation ledger MCP parity", () => {
         "ReconstructionObligationLedger",
       );
     } finally {
-      await client.close();
-      await server.close();
-      await session.close();
+      await closeMcp();
     }
   });
 });

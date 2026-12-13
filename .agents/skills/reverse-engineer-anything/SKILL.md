@@ -2,7 +2,7 @@
 name: reverse-engineer-anything
 description: Reverse engineer native, managed, Electron/JavaScript, packaged, firmware, and browser targets with REA. Use shipped-artifact or requested runtime evidence to explain features, compare versions, decompile code, or guide a reconstruction. Skip REA for ordinary source-repository architecture analysis.
 metadata:
-  version: "37"
+  version: "127"
 ---
 
 # REA
@@ -43,6 +43,129 @@ software, including Node.js, npm, Homebrew, Java, Ghidra, IDA, JADX, Binwalk or 
 Choose the first tool from the target the user supplied. Use `open_binary` for
 active-target native or archive workflows; target-free tools take their own
 explicit path or endpoint and do not need it.
+
+- FC/NES or SFC/SNES ROM, with a goal of understanding how its games play:
+  read [cartridge gameplay analysis](references/cartridge-gameplay.md) first.
+  Start with `inspect_nes_cartridge` or `inspect_snes_cartridge` for the supplied
+  ROM. Organize the investigation around game entries, controls, rules and
+  outcomes. CPU, mapper and interrupt analysis supports those questions; its
+  coverage alone does not complete a gameplay investigation.
+  Read `按输入查看玩法线索` by exact original `input_ref` and source mask; keep
+  data, condition, local-gate, region, history, address roles and unknowns separate.
+  Outcome meanings remain original-exit caller annotations awaiting verification.
+  Read `原输入条件筛选分析` as formula-domain mathematics over actual reads and
+  qualified RAM suppliers into their admitted original flag roots. Samples are not
+  literals; missing/conflicting sources remain unknown, and fixed parameters or
+  formal examples do not prove real presses or game outcomes.
+  SFC STZ may retain a separate literal-zero store origin without a register;
+  consume it only through its original definite write and qualified actual RAM
+  supply. It does not prove reset, fill unknown register bits or become a
+  saved-register comparison relation.
+  For SFC TSB/TRB, use `memory_register_operands` for the complete original
+  before-A source tuple, separately from RAM operand reads and result writes.
+  Keep historical M width, byte identities and unknowns; input-copy masks cannot
+  fill missing numeric sources. Qualified writeback/reload can feed the original
+  condition, without inventing a direct TSB/TRB Z root or gameplay meaning.
+  For direct SFC TSB/TRB Z exits, use the separate `memory_tests` root:
+  it tests original memory AND before-A, while writeback is separately evidenced.
+  Actual ROM/IO operands need no RAM effect; native Z null, scope and source
+  unknowns remain intact. Do not infer result-zero, real presses or victory.
+  Official NES zp/abs BIT and SFC memory/immediate BIT can retain a complete
+  original A-and-operand Z formula. Keep memory/ROM reads as actual-read formula
+  parameters and immediate SFC code bytes as literals; do not infer literals from
+  samples. Preserve historical M width, byte identities and missing-source cuts.
+  BIT adds no update or A result; memory N/V retain their operand-bit proof,
+  while immediate BIT preserves earlier N/V. Formal sensitivity and retained
+  exits do not verify real button actions or caller outcome meanings.
+  Read `状态行为路线` as exact earlier-supplier/update/condition links, keeping
+  target-before `store_before_reads` certificates separate from saved-value DAGs.
+  Unknown initial RAM can have an actual-read identity proof; absent writers,
+  same values and same addresses cannot supply one. Preserve per-byte scope,
+  qualified calls/joins and mutation cuts. STZ with an earlier preserved read may
+  have target-before evidence; this does not prove reset or an input effect.
+  Use `核查路线` to follow an existing task's exact input read/mask or outcome
+  exit through original condition continuations. Keep supplier evidence beside
+  the graph, not as new execution edges. State/layout navigation, missing paths,
+  scope cuts and cycle boundaries do not prove input causality, globally feasible
+  play, press counts or victory; keep the original task unverified.
+  Read `状态写值分析` as the exact historical final RAM outputs, separately
+  from later condition truth or current RAM. Keep logical byte/output-bit
+  coordinates and individual same-other-parameter witnesses; never splice
+  witnesses across cells into a whole-value execution. Aggregate only structurally associated, retained
+  qualified outputs, preserve missing/opaque sources and frozen C/D/model
+  assumptions, and do not infer real button counterfactuals or game outcomes.
+  For SFC C/D checkpoints, keep only authenticated numeric A ancestry across
+  their original effect-free qualification edges. Child carry/decimal choices
+  are formula assumptions, not executed status changes or actual button effects.
+  Preserve Boolean/control boundaries, original flags and later merge unknowns;
+  never select a sibling expression by PC/value or count alternatives as updates.
+  Use the leading `输入数据关联路线` to follow one exact actual read through
+  qualified write versions, logical byte slots and later condition endpoints.
+  Keep data DAG edges distinct from execution continuations and retain each
+  endpoint's own write-value or condition sensitivity. Link original formulas
+  rather than combining witnesses; preserve unknown, overwritten and merged
+  sources and the original missing-guard boundary. A task's requested mask is
+  only a question parameter, not source-mask or button-name qualification; do
+  not copy its name into the data card.
+  Read `本次目标前值更新关系` only for the exact event, final write and
+  qualified target-before byte coordinates. Keep independent original reads,
+  derived supplier formulas and unknown sources distinct; do not replace the
+  original source domain with arbitrary old values. Bit properties can overlap,
+  and unclassified is not unknown or no effect. Do not infer counters, lives,
+  scores, repeated execution or verified outcomes from these machine equations.
+  Use `玩法说明条目` as an event-based reading entry, not a new game rule.
+  Distinguish input data, independent gates and exit-region context; preserve
+  condition-to-update versus write-to-condition direction. Link original details
+  rather than copying formulas or combining witnesses. Keep exact-exit candidate
+  meanings unverified and missing before, source or consumer relations unknown.
+  Read `hardware_uses` as exact RAM-version consumption by committed DMA, separate
+  from CPU operands and ordinary RAM flows. Require both writer and consumer
+  context in scope; retain partial OAM layout and unverified destination facts.
+  OAM fields or an SFC B-bus port do not identify a player, score, rendered object
+  or outcome, and an older numeric witness cannot replace a later physical writer.
+  For NES controlled comparisons, keep an original paired input condition as the
+  anchor and review each side’s own qualified update, read, judgment and exact-exit
+  candidate. Never re-pair suffixes at matching addresses or borrow a side’s proof
+  by local point ID. Known input differences can leave paths unchanged; unknown
+  input plus caller branch choices remains mixed assumptions, not input causality.
+  Without caller controls, use source-derived routes only from admitted original
+  input reads, exact masks and condition/gate roles; do not fabricate caller tasks.
+  Preserve data, region, history and address roles separately, and name a standard
+  pad only through its exact binding. Missing outcome meanings stay unknown.
+  Omitted games keeps the unassigned draft; explicit empty games selects none.
+  Read `自动用途线索` as candidates for one exact write version, supported by its
+  original update and qualified hardware or later actual-read consumer. Preserve
+  byte slots, source domains, mode assumptions and unknowns. A sampled threshold,
+  same-register comparison, upstream gate or equal-valued overwrite cannot supply
+  a missing result-use relation. Do not name players, scores, lives or victory
+  from these candidates; public semantic roles and caller meanings stay bounded.
+  Read `输入用途作用` through the exact source data route, write slot and use.
+  Project existing output-bit mathematics onto the proved consumer mask; keep
+  missing parameters unknown and gate/region relations as nonnumeric backgrounds.
+  A write's sensitivity, a device field's sensitivity and a later condition's
+  truth are separate conclusions. Do not combine per-cell witnesses into one
+  experiment or use numerical masks to grant button labels or verified outcomes.
+  Read `输入组合条件` as one original Boolean condition. Distinguish required
+  input literals from sufficient literals; ALL/ANY requires complete functional
+  equivalence in the original domain. Other RAM or unknown sources can leave
+  partial requirements. Display only raw read references, bit numbers and values
+  in this block; button names elsewhere keep their independent input-owner
+  qualifications. Do not turn constants into vacuous button rules, merge
+  condition/mode contexts, constrain formal inputs by samples, or infer frames,
+  simultaneous presses, feasible play or verified outcomes.
+  Read `状态判定转换` as the same original RAM predicate applied to one event's
+  certified before/saved vectors, not a past and future branch observation.
+  Keep FF/FT/TF/TT in one original Functions domain; each numerical example must
+  use one complete parameter assignment. Preserve derived suppliers, unknowns,
+  exact byte mapping and mode/carry assumptions. Raw read references do not grant
+  button names, feasible presses, repeat counts or verified game outcomes.
+
+  For old-value conditions, preserve D (attainable), P (possible) and G
+  (guaranteed under every original assignment at that old value). Never grant
+  G outside D or treat an unknown set as empty. Coordinates belong to the
+  retained comparison operand, including byte permutations/constant extension.
+  Same-old-value examples use two separate complete assignments; do not merge
+  them, cut derived suppliers or promote them to feasible gameplay.
 
 - ASAR or extracted JavaScript/Electron tree:
   `analyze_javascript_application`.
@@ -201,6 +324,8 @@ as complete while required questions remain open.
 
 ## Read only the relevant guide
 
+- FC/NES and SFC/SNES game inventories, controls, rules and win/loss conditions:
+  [references/cartridge-gameplay.md](references/cartridge-gameplay.md)
 - Native binaries, managed assemblies, archives, and extraction:
   [references/native-and-artifacts.md](references/native-and-artifacts.md)
 - ASARs, extracted JavaScript, feature tracing, and version comparison:

@@ -1,9 +1,13 @@
 import { readFile } from "node:fs/promises";
-import { AnalysisCapabilityUnavailableError } from "../domain/analysisErrorCore.js";
+import {
+  AnalysisCapabilityUnavailableError,
+  AnalysisOutputError,
+} from "../domain/analysisErrorCore.js";
 
 import { launcherIdentityFailure } from "./ProcessOwnershipIdentity.js";
 import { descendantsOf, liveProcesses } from "./ProcessOwnershipProcessTree.js";
 import { execFileOutput } from "./ExecFileOutput.js";
+import { readProcessTableOutput } from "./ProcessTableOutput.js";
 import { createDarwinProcessRunTokenReader } from "./DarwinProcessRunTokenReader.js";
 import { readProcessRunTokens } from "./ProcessRunTokenObservations.js";
 import type {
@@ -113,7 +117,11 @@ export const observeOwnedProcessLineage = async (
   const launcher = processes.find(({ pid }) => pid === ownership.leaderPid);
   if (launcher === undefined)
     return unavailableLineage(ownership, "owned launcher is not live");
-  const identityFailure = launcherIdentityFailure(launcher, ownership);
+  const identityFailure = await launcherIdentityFailure(
+    launcher,
+    ownership,
+    host,
+  );
   if (identityFailure !== null)
     return unavailableLineage(ownership, identityFailure);
   const descendants = descendantsOf([launcher.pid], processes);
@@ -230,28 +238,74 @@ export const createSystemProcessOwnershipHost = (
             : { xcrun: options.darwinXcrun },
         )
       : undefined;
-  const listProcesses = async (signal?: AbortSignal) => {
+  const listProcesses = async (signal?: AbortSignal, pid?: number) => {
     if (platform === "win32") return [];
-    const { stdout } = await execFileOutput(
-      "ps",
-      ["-axo", "pid=,ppid=,pgid=,uid=,stat=,command="],
-      { env: hostEnvironment, ...(signal === undefined ? {} : { signal }) },
+    if (pid === undefined && darwinTokens !== undefined)
+      return darwinTokens.processes(signal);
+    const output = await readProcessTableOutput(
+      pid === undefined
+        ? "pid=,ppid=,pgid=,uid=,stat="
+        : "pid=,ppid=,pgid=,uid=,stat=,command=",
+      {
+        environment: hostEnvironment,
+        ...(signal === undefined ? {} : { signal }),
+        ...(pid === undefined ? {} : { pids: [pid] }),
+      },
     );
-    return stdout
-      .split("\n")
-      .map((line) =>
-        /\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.*)/u.exec(line),
+    const invalid = (reason: string) =>
+      new AnalysisOutputError("inspect_process_ownership", reason, {
+        capturedOutput: { ...output, truncated: false },
+      });
+    const pattern =
+      pid === undefined
+        ? /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(-?\d+)\s+(\S+)\s*$/u
+        : /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(-?\d+)\s+(\S+)\s+(.*)$/u;
+    const entries: ProcessTableEntry[] = [];
+    const seen = new Set<number>();
+    for (const line of output.stdout.split("\n")) {
+      if (line.trim() === "") continue;
+      const match = pattern.exec(line);
+      if (match === null)
+        throw invalid(`ps returned a malformed process record: ${line}`);
+      const [processPid, parentPid, processGroupId, uid] = match
+        .slice(1, 5)
+        .map(Number);
+      if (
+        processPid === undefined ||
+        parentPid === undefined ||
+        processGroupId === undefined ||
+        uid === undefined ||
+        ![processPid, parentPid, processGroupId].every(
+          (value) => Number.isSafeInteger(value) && value >= 0,
+        ) ||
+        !Number.isSafeInteger(uid) ||
+        uid < (platform === "darwin" ? -0x80000000 : 0) ||
+        uid > 0xffffffff
       )
-      .filter((match): match is RegExpExecArray => match !== null)
-      .map((match) => ({
-        pid: Number(match[1]),
-        parentPid: Number(match[2]),
-        processGroupId: Number(match[3]),
-        uid: Number(match[4]),
+        throw invalid(`ps returned invalid process identifiers: ${line}`);
+      if (seen.has(processPid))
+        throw invalid(`ps returned a duplicate PID: ${String(processPid)}`);
+      if (pid !== undefined && processPid !== pid)
+        throw invalid(`ps returned a different PID from ${String(pid)}`);
+      seen.add(processPid);
+      entries.push({
+        pid: processPid,
+        parentPid,
+        processGroupId,
+        // Darwin ps displays high uint32 UIDs as signed values (nobody: -2).
+        uid: uid < 0 ? uid + 0x100000000 : uid,
         state: match[5] ?? "",
-        command: match[6] ?? "",
-      }));
+        command: pid === undefined ? null : (match[6] ?? ""),
+      });
+    }
+    if (pid === undefined && !seen.has(process.pid))
+      throw invalid("ps did not report REA's current process");
+    return entries;
   };
+  const processByPid: NonNullable<
+    ProcessOwnershipHost["processByPid"]
+  > = async (pid, signal) =>
+    (await listProcesses(signal, pid)).find((entry) => entry.pid === pid);
   const processIdentities: NonNullable<
     ProcessOwnershipHost["processIdentities"]
   > = async (processes, signal) => {
@@ -305,7 +359,8 @@ export const createSystemProcessOwnershipHost = (
   const captureBaseline = async (
     signal?: AbortSignal,
   ): Promise<ProcessOwnershipBaseline> => {
-    if (platform !== "linux" && darwinTokens === undefined) return [];
+    if (darwinTokens !== undefined) return darwinTokens.baseline(signal);
+    if (platform !== "linux") return [];
     const processes = liveProcesses(await listProcesses(signal));
     let identities = await processIdentities(processes, signal);
     const unreadable = processes.filter(
@@ -344,9 +399,7 @@ export const createSystemProcessOwnershipHost = (
       await darwinTokens?.prepare(signal);
       if (platform === "linux") {
         try {
-          const processes = await listProcesses(signal);
-          if (!processes.some(({ pid }) => pid === process.pid))
-            throw new Error("ps did not report REA's current process");
+          await listProcesses(signal);
         } catch (cause: unknown) {
           if (isExpectedAbort(cause, signal)) throw cause;
           const reason = `Linux process ownership inspection requires a procps-compatible ps on REA's PATH before launching a child: ${errorMessage(cause)}`;
@@ -360,6 +413,7 @@ export const createSystemProcessOwnershipHost = (
       }
     },
     listProcesses,
+    processByPid,
     async environment(pid, signal) {
       signal?.throwIfAborted();
       if (platform === "linux")
@@ -367,9 +421,7 @@ export const createSystemProcessOwnershipHost = (
           await readFile(`/proc/${pid}/environ`, { encoding: "utf8", signal }),
         );
       if (platform === "darwin") {
-        const process = (await listProcesses(signal)).find(
-          (entry) => entry.pid === pid,
-        );
+        const process = await processByPid(pid, signal);
         if (process === undefined)
           throw new Error(`process ${String(pid)} is not live`);
         const observation = (await darwinTokens?.read([process], signal))?.get(
@@ -431,6 +483,19 @@ export const createSystemProcessOwnershipHost = (
 
 export const systemProcessOwnershipHost = createSystemProcessOwnershipHost();
 
+const liveProcessByPid = async (
+  host: ProcessOwnershipHost,
+  pid: number,
+): Promise<ProcessTableEntry | undefined> => {
+  const entry =
+    host.processByPid === undefined
+      ? (await host.listProcesses()).find((process) => process.pid === pid)
+      : await host.processByPid(pid);
+  if (entry !== undefined && entry.pid !== pid)
+    throw new Error("process lookup returned a different PID");
+  return entry === undefined ? undefined : liveProcesses([entry])[0];
+};
+
 /**
  * Observe a live PID's start identity, optionally binding it to an owned run.
  * Token validation is bracketed by identity reads so PID reuse cannot supply
@@ -441,11 +506,8 @@ export const observeProcessStartIdentity = async (
   host: ProcessOwnershipHost = systemProcessOwnershipHost,
   expectedRunId?: string,
 ): Promise<ProcessIdentityObservation | undefined> => {
-  const process = (await host.listProcesses()).find(
-    (entry) => entry.pid === pid,
-  );
-  if (process === undefined || liveProcesses([process]).length === 0)
-    return undefined;
+  const process = await liveProcessByPid(host, pid);
+  if (process === undefined) return undefined;
   if (host.processIdentities === undefined)
     return { state: "unavailable", reason: "process identity is unsupported" };
   const identity: ProcessIdentityObservation = (
@@ -521,9 +583,7 @@ const processIsGone = async (
   pid: number,
 ): Promise<boolean> => {
   try {
-    return !liveProcesses(await host.listProcesses()).some(
-      (process) => process.pid === pid,
-    );
+    return (await liveProcessByPid(host, pid)) === undefined;
   } catch (cause: unknown) {
     // best-effort cleanup: optional liveness probing; failure means not gone.
     void cause;

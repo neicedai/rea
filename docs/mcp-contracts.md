@@ -71,10 +71,7 @@ JSON Schema:
   allocating an oversized presentation. Unconstrained JSON fields advertise
   all JSON value types explicitly so Kimi cannot infer string for Evidence
   objects or arrays.
-- The few schemas whose validation structure alone exceeds the budget
-  (`compare_web_captures`, `build_reconstruction_obligation_ledger`,
-  `evaluate_reconstruction_coverage`, `project_managed_application_graph`,
-  `compare_application_versions`, `capture_browser_scenario`) are advertised
+- Schemas whose validation structure alone exceeds the budget are advertised
   in a reduced form: property names, reference-resolved types (including union
   alternatives), first-level guidance, and the root's required-field constraints,
   with nested validation detail elided. The
@@ -82,9 +79,9 @@ JSON Schema:
   following the reduced advertisement receive the canonical typed error
   instead of silent acceptance.
 
-Boundary tests pin every advertised compact schema to the budget, keep them
-valid JSON Schema that still accepts every canonical example, and hold the
-set of six reduced presentations as contracts evolve. Client verification
+Boundary tests enforce the budget across the complete advertised catalog as
+contracts evolve and check that every compact schema is valid JSON Schema that
+still accepts its canonical examples. Client verification
 also checks provider-facing sizes and canonical examples after conversion by
 the actual Kimi Code CLI; local captures do not establish Moonshot acceptance.
 

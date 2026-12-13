@@ -1,14 +1,15 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+
 import { expect, it } from "vitest";
 import { NativeMacOSProvider } from "../../../src/native/NativeMacOSProvider.js";
 import {
   machoImage,
   rpathCommand,
 } from "../../../src/artifacts/apple/MachoImage.fixture.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { NativeFixtureRunner } from "../../fixtures/nativeCommands.js";
@@ -22,13 +23,12 @@ it("rejects changed signature targets through MCP and accepts reopening the new 
   const session = createTestBinarySession(
     new NativeMacOSProvider({}, new NativeFixtureRunner(), "darwin"),
   );
-  const server = createServer({ kind: "session", session });
-  const client = new Client({ name: "signature-binding-test", version: "1" });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
+  const { client, close: closeMcp } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "signature-binding-test", version: "1" },
+  });
+
   try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
     const open = () =>
       client.callTool({ name: "open_binary", arguments: { path } });
     expect((await open()).isError).not.toBe(true);
@@ -57,7 +57,6 @@ it("rejects changed signature targets through MCP and accepts reopening the new 
       normalized_result: { signed: true, identifier: "com.example.fixture" },
     });
   } finally {
-    await client.close();
-    await server.close();
+    await closeMcp();
   }
 });

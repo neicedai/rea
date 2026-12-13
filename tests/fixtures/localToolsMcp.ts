@@ -1,56 +1,16 @@
-import { Client } from "@modelcontextprotocol/client";
-import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { Ajv2020 } from "ajv/dist/2020.js";
-import type { ValidateFunction } from "ajv";
-import { fileURLToPath } from "node:url";
-import { expect, onTestFinished } from "vitest";
-import { z } from "zod";
-
-// validateSchema checks against the meta-schema without registering user $ids.
-const schemaValidator = new Ajv2020({
-  strict: false,
-  validateFormats: false,
-});
-const validatedSchemas = new Set<string>();
-const compiledValidators = new Map<string, ValidateFunction<unknown>>();
-
-const compileValidator = (schema: unknown): ValidateFunction<unknown> => {
-  const schemaRecord = z.record(z.string(), z.unknown()).parse(schema);
-  const serialized = JSON.stringify(schemaRecord);
-  const cached = compiledValidators.get(serialized);
-  if (cached !== undefined) return cached;
-
-  // Keep a private Ajv registry per schema: distinct tool schemas can carry
-  // identical $id values, while this cache only reuses exact schema content.
-  const validate = new Ajv2020({
-    strict: false,
-    validateFormats: false,
-  }).compile<unknown>(schemaRecord);
-  compiledValidators.set(serialized, validate);
-  return validate;
-};
+import { expect } from "vitest";
+import { connectTestMcp } from "../support/cliMcpDelivery.js";
+import {
+  assertValidAdvertisedSchema,
+  compileAdvertisedSchema,
+} from "../support/advertisedSchemas.js";
 
 /** Start the built production server without configuring deep binary providers. */
 export async function connectLocalToolsMcp() {
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [
-      fileURLToPath(new URL("../../scripts/rea.mjs", import.meta.url)),
-      "mcp",
-    ],
-    env: {
-      PATH: process.env.PATH ?? "/usr/bin:/bin",
-      REA_LOG_LEVEL: "silent",
-      HOPPER_LAUNCHER_PATH: "/rea-unconfigured-deep-provider/hopper",
-    },
-    stderr: "pipe",
+  const client = await connectTestMcp("local-tools-e2e", {
+    PATH: process.env.PATH ?? "/usr/bin:/bin",
+    HOPPER_LAUNCHER_PATH: "/rea-unconfigured-deep-provider/hopper",
   });
-  const client = new Client({ name: "local-tools-e2e", version: "1" });
-  onTestFinished(async () => {
-    await client.close();
-    await transport.close();
-  });
-  await client.connect(transport);
   const tools = (await client.listTools()).tools;
   for (const tool of tools)
     for (const [kind, schema] of [
@@ -58,26 +18,23 @@ export async function connectLocalToolsMcp() {
       ["outputSchema", tool.outputSchema],
     ] as const) {
       if (schema === undefined) continue;
-      const serialized = JSON.stringify(schema);
-      if (validatedSchemas.has(serialized)) continue;
-      const schemaRecord = z.record(z.string(), z.unknown()).parse(schema);
-      const valid = schemaValidator.validateSchema(schemaRecord);
-      expect(
-        valid,
-        `${tool.name}.${kind}: ${schemaValidator.errorsText(schemaValidator.errors)}`,
-      ).toBe(true);
-      validatedSchemas.add(serialized);
+      assertValidAdvertisedSchema(schema, `${tool.name}.${kind}`);
     }
   const definitions = new Map(tools.map((tool) => [tool.name, tool]));
   const call = async (name: string, arguments_: Record<string, unknown>) => {
     const definition = definitions.get(name);
-    if (definition !== undefined) compileValidator(definition.inputSchema);
+    // Malformed requests reach the server; compilation still checks their advertised input schema.
+    if (definition !== undefined)
+      compileAdvertisedSchema(definition.inputSchema, `${name}.input`);
     const response = await client.callTool({ name, arguments: arguments_ });
     if (
       response.structuredContent !== undefined &&
       definition?.outputSchema !== undefined
     ) {
-      const validate = compileValidator(definition.outputSchema);
+      const validate = compileAdvertisedSchema(
+        definition.outputSchema,
+        `${name}.output`,
+      );
       expect(
         validate(response.structuredContent),
         JSON.stringify(validate.errors),

@@ -118,13 +118,7 @@ const verifyMcpNonLinuxCurrentDocument = async (
     throw new Error("packaged MCP structured batch result failed");
 };
 
-const verifyMcpBinaryLifecycle = async (client, mcpOptions) => {
-  await verifyMcpOpenAndBind(client, mcpOptions);
-  await prompts.verifyPromptCompletion(
-    client,
-    mcpOptions,
-    process.platform !== "linux",
-  );
+const verifyMcpDocumentAndBatch = async (client, mcpOptions) => {
   if (process.platform === "linux") {
     await verifyMcpLinuxToolAvailability(client, mcpOptions);
   } else {
@@ -134,13 +128,15 @@ const verifyMcpBinaryLifecycle = async (client, mcpOptions) => {
     );
     await verifyMcpNonLinuxCurrentDocument(client, mcpOptions, current);
   }
+};
+
+const verifyMcpClose = async (client, mcpOptions) => {
   const closed = await client.callTool(
     { name: "close_binary", arguments: {} },
     mcpOptions,
   );
   if (closed.isError === true)
     throw new Error("packaged MCP could not close its binary");
-  await prompts.verifyPromptCompletion(client, mcpOptions, false);
 };
 
 const verifyMcpEvidenceBundle = async (client, mcpOptions, evidenceRoot) => {
@@ -281,17 +277,61 @@ export async function verifyPackageMcp({
     mcpStderr += chunk.toString();
   });
   const client = new Client({ name: "package-smoke", version: "1.0.0" });
+  let stage = "connect";
   try {
     await client.connect(transport);
     const mcpOptions = { timeout: 15_000 };
-    await verifyMcpToolsAndPrompts(client, mcpOptions);
-    await verifyMcpTargetFree(client, mcpOptions);
-    await verifyMcpUnknownProvider(client, mcpOptions);
-    await verifyMcpBinaryLifecycle(client, mcpOptions);
-    await verifyMcpInlineArtifactEvidence(client, mcpOptions, artifactArchive);
-    await verifyMcpEvidenceBundle(client, mcpOptions, evidenceRoot);
+    for (const [name, action] of [
+      [
+        "catalog and prompts",
+        () => verifyMcpToolsAndPrompts(client, mcpOptions),
+      ],
+      [
+        "target-free availability",
+        () => verifyMcpTargetFree(client, mcpOptions),
+      ],
+      ["unknown provider", () => verifyMcpUnknownProvider(client, mcpOptions)],
+      [
+        "binary open and binding",
+        () => verifyMcpOpenAndBind(client, mcpOptions),
+      ],
+      [
+        "open-target prompt completion",
+        () =>
+          prompts.verifyPromptCompletion(
+            client,
+            mcpOptions,
+            process.platform !== "linux",
+          ),
+      ],
+      [
+        "current document and batch",
+        () => verifyMcpDocumentAndBatch(client, mcpOptions),
+      ],
+      ["binary close", () => verifyMcpClose(client, mcpOptions)],
+      [
+        "closed-target prompt completion",
+        () => prompts.verifyPromptCompletion(client, mcpOptions, false),
+      ],
+      [
+        "inline artifact evidence",
+        () =>
+          verifyMcpInlineArtifactEvidence(client, mcpOptions, artifactArchive),
+      ],
+      [
+        "evidence bundle",
+        () => verifyMcpEvidenceBundle(client, mcpOptions, evidenceRoot),
+      ],
+    ]) {
+      stage = name;
+      process.stderr.write(`[verify:package:mcp] ${stage}: start\n`);
+      await action();
+      process.stderr.write(`[verify:package:mcp] ${stage}: complete\n`);
+    }
   } catch (cause) {
-    throw new Error(`packaged MCP smoke failed: ${mcpStderr}`, { cause });
+    throw new Error(`packaged MCP smoke failed during ${stage}: ${mcpStderr}`, {
+      cause,
+    });
   } finally {
     await client.close();
     await transport.close();

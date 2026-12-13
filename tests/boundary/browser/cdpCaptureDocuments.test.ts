@@ -1,7 +1,8 @@
+import { inspectAllowedPage } from "../../support/browser/pageCapture.js";
 import { expect, it } from "vitest";
 
 import { CdpBrowserProvider } from "../../../src/browser/CdpBrowserProvider.js";
-import { inspectWebPageInputSchema } from "../../../src/domain/browserObservation.js";
+
 import { startFakeCdpBrowser } from "../../fixtures/fakeCdpBrowser.js";
 import { trackBrowser } from "./cdpBrowserProvider.support.js";
 
@@ -22,14 +23,7 @@ it("reports malformed child frame entries through the CDP boundary", async () =>
   });
   trackBrowser(browser);
 
-  const result = await new CdpBrowserProvider().inspectPage(
-    inspectWebPageInputSchema.parse({
-      cdp_endpoint: browser.endpoint,
-      allowed_origins: [browser.allowedOrigin],
-      target_id: "allowed-page",
-      observation_ms: 0,
-    }),
-  );
+  const result = await inspectAllowedPage(new CdpBrowserProvider(), browser);
 
   if (!result.ok) throw result.error;
   expect(result.value.frames.map(({ frame_id }) => frame_id)).toEqual([
@@ -46,14 +40,7 @@ it("marks a missing resource frame tree incomplete through CDP", async () => {
   });
   trackBrowser(browser);
 
-  const result = await new CdpBrowserProvider().inspectPage(
-    inspectWebPageInputSchema.parse({
-      cdp_endpoint: browser.endpoint,
-      allowed_origins: [browser.allowedOrigin],
-      target_id: "allowed-page",
-      observation_ms: 0,
-    }),
-  );
+  const result = await inspectAllowedPage(new CdpBrowserProvider(), browser);
 
   if (!result.ok) throw result.error;
   expect(result.value.resources).toEqual([]);

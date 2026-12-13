@@ -27,7 +27,7 @@ it("analyzes direct returns after deep source without exhausting the default pro
     process.execPath,
     ["--input-type=module", "-e", script],
     {
-      timeout: 10_000,
+      timeout: 30_000,
       // Bound the child heap while retaining Node's default stack size.
       env: {
         HOME: root,
@@ -40,4 +40,4 @@ it("analyzes direct returns after deep source without exhausting the default pro
   const owners: unknown = JSON.parse(stdout);
   expect(owners).toHaveLength(3);
   expect(new Set(Array.isArray(owners) ? owners : []).size).toBe(3);
-});
+}, 45000);

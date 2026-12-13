@@ -16,6 +16,7 @@ import type {
 import type { AnalysisProfileCommitment } from "../domain/analysisProfile.js";
 import type { AppConfig } from "../config/types.js";
 import type { BinaryTarget } from "../domain/binaryTargetTypes.js";
+import { jsonValueSchema } from "../domain/jsonValue.js";
 import type { Logger } from "pino";
 import { AnalysisCapabilityUnavailableError } from "../domain/analysisErrorCore.js";
 import { err, ok } from "../domain/result.js";
@@ -101,6 +102,9 @@ export class HopperProvider implements AnalysisProviderCandidate {
       target_kind: target.kind,
       target_format: target.format,
       architecture: target.architecture ?? null,
+      ...(target.format === "nes"
+        ? { nes_rom: jsonValueSchema.parse(target.nes) }
+        : {}),
     };
     if (target.kind !== "executable" && target.kind !== "database")
       return {
@@ -121,6 +125,14 @@ export class HopperProvider implements AnalysisProviderCandidate {
         status: "unsupported",
         code: "architecture_unsupported",
         reason: "REA's Hopper adapter does not admit MIPS targets.",
+        diagnostics,
+      };
+    if (target.format === "nes")
+      return {
+        status: "unsupported",
+        code: "target_format_unsupported",
+        reason:
+          "NES ROM analysis requires the Ghidra NROM adapter; REA's Hopper adapter has no NES import profile.",
         diagnostics,
       };
     if (target.format === "dos-mz" || target.format === "dos-com")

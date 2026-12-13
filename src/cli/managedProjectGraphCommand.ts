@@ -1,6 +1,5 @@
 import { z } from "incur";
 
-import { projectManagedApplicationGraphEvidence } from "../application/managed/ManagedApplicationGraphService.js";
 import { CLI_COMMANDS } from "../cliCommandNames.js";
 import { parseCliJsonInput } from "../cliJsonInput.js";
 import { logCliCommand } from "../cliLogging.js";
@@ -28,6 +27,8 @@ export const registerProjectManagedApplicationGraph = (
           "project-managed-application-graph",
         );
         if (!input.ok) return input.error;
+        const { projectManagedApplicationGraphEvidence } =
+          await import("../application/managed/ManagedApplicationGraphService.js");
         const result = projectManagedApplicationGraphEvidence(input.value);
         return result.ok ? result.value : projectAnalysisError(result.error);
       }),

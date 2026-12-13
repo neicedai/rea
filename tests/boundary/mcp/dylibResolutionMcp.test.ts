@@ -1,8 +1,9 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
 import { chmod, mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import type { Client } from "@modelcontextprotocol/client";
 import { expect, it } from "vitest";
 import { z } from "zod";
 
@@ -17,7 +18,7 @@ import {
   rpathCommand,
 } from "../../../src/artifacts/apple/MachoImage.fixture.js";
 import { dylibResolutionResultSchema } from "../../../src/domain/apple/dylibResolution.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 
@@ -25,17 +26,15 @@ const withClient = async (
   verify: (client: Client) => Promise<void>,
 ): Promise<void> => {
   const session = createTestBinarySession(new ArtifactProvider(process.env));
-  const server = createServer({ kind: "session", session });
-  const client = new Client({ name: "dylib-mcp-test", version: "1" });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
+  const { client, close: closeMcp } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "dylib-mcp-test", version: "1" },
+  });
+
   try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
     await verify(client);
   } finally {
-    await client.close();
-    await server.close();
+    await closeMcp();
   }
 };
 

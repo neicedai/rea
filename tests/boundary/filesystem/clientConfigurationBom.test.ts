@@ -1,3 +1,7 @@
+import {
+  expectClientUnchanged,
+  expectClientConfigured,
+} from "../../support/clientConfiguration.js";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
@@ -88,9 +92,7 @@ describe.each([
           remediation: null,
         },
       ]);
-      expect(await configureClientConfiguration(client, {}, command)).toEqual({
-        status: "unchanged",
-      });
+      await expectClientUnchanged(client, {}, command);
       expect(await readFile(client.configPath)).toEqual(Buffer.from(updated));
       expect(await readFile(`${client.configPath}.rea.backup`)).toEqual(
         Buffer.from(original),
@@ -139,12 +141,8 @@ it("restores original BOM-prefixed JSONC bytes after update and removal", async 
 
   const firstCommand = [join(home, "bin", "rea"), "mcp"];
   const updatedCommand = [join(home, "updated", "bin", "rea"), "mcp"];
-  expect(
-    await configureClientConfiguration(client, {}, firstCommand),
-  ).toMatchObject({ status: "configured" });
-  expect(
-    await configureClientConfiguration(client, {}, updatedCommand),
-  ).toMatchObject({ status: "configured" });
+  await expectClientConfigured(client, {}, firstCommand);
+  await expectClientConfigured(client, {}, updatedCommand);
   const updated = await readFile(client.configPath, "utf8");
   expect(parseClientConfiguration(updated, client.format).servers).toEqual({
     other: { command: "other\uFEFFtool" },

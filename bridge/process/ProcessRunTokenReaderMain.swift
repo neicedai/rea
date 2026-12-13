@@ -12,6 +12,24 @@ struct ProcessIdentityResponse: Encodable {
 struct ProcessRunTokenReaderMain {
   static func main() {
     let arguments = Array(CommandLine.arguments.dropFirst())
+    if arguments == ["--metadata"] {
+      do {
+        FileHandle.standardOutput.write(try JSONEncoder().encode(readProcessTable()))
+      } catch {
+        fputs("could not encode process metadata snapshot\n", stderr)
+        exit(70)
+      }
+      return
+    }
+    if arguments == ["--baseline"] {
+      do {
+        FileHandle.standardOutput.write(try JSONEncoder().encode(readProcessIdentityBaseline()))
+      } catch {
+        fputs("could not encode process identity baseline\n", stderr)
+        exit(70)
+      }
+      return
+    }
     let identityMode = arguments.first == "--identities"
     let pidArguments = identityMode ? Array(arguments.dropFirst()) : arguments
     let pids = pidArguments.compactMap(Int32.init)

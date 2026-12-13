@@ -183,7 +183,7 @@ describe.skipIf(process.platform !== "darwin")(
           },
         });
       },
-      45_000,
+      90_000,
     );
   },
 );

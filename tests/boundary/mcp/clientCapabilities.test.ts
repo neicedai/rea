@@ -1,3 +1,4 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import {
   CLIENT_CAPABILITIES_META_KEY,
@@ -23,13 +24,12 @@ describe("per-request client capability reporting", () => {
     "reports the negotiated capability %j",
     async (capabilities, form, url) => {
       const session = createTestBinarySession(createCacheProvider([]));
-      const server = createServer({ kind: "session", session });
-      const client = new Client({ name: "capabilities-test", version: "1" });
-      const [clientTransport, serverTransport] =
-        InMemoryTransport.createLinkedPair();
+      const { client, close: closeMcp } = await createApplicationMcpHarness({
+        session,
+        identity: { name: "capabilities-test", version: "1" },
+      });
+
       try {
-        await server.connect(serverTransport);
-        await client.connect(clientTransport);
         const status = await client.callTool({
           name: "binary_session",
           arguments: {},
@@ -45,11 +45,7 @@ describe("per-request client capability reporting", () => {
           },
         });
       } finally {
-        await Promise.allSettled([
-          client.close(),
-          server.close(),
-          session.close(),
-        ]);
+        await closeMcp();
       }
     },
   );

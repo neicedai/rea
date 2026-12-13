@@ -3,7 +3,12 @@ import {
   snapshotGhidraAnalysisSeeds,
   type GhidraSeedCommitment,
 } from "./GhidraAnalysisSeeds.js";
-import type { GhidraLanguageOverride } from "../config/ghidraLanguageOverride.js";
+import {
+  ghidraImportArguments,
+  ghidraNesPreparationArguments,
+  snapshotGhidraNesLayout,
+  type GhidraImportOptions,
+} from "./GhidraImportArguments.js";
 import { snapshotEnvironment } from "../process/snapshotEnvironment.js";
 import { mkdir } from "node:fs/promises";
 import { basename, dirname, join, posix, win32 } from "node:path";
@@ -86,18 +91,13 @@ export class GhidraLaunchError extends Error {
 }
 
 /** Static coordinates for an extracted Ghidra release and packaged script. */
-export interface GhidraHeadlessLauncherOptions {
+export interface GhidraHeadlessLauncherOptions extends GhidraImportOptions {
   readonly environment: Readonly<NodeJS.ProcessEnv>;
   readonly analyzeHeadlessPath: string;
   readonly javaHome?: string;
   readonly bridgeScriptPath: string;
   readonly platform?: NodeJS.Platform;
   readonly comSpec?: string;
-  /** Select the admitted 16-bit real-mode MZ import instead of auto-detection. */
-  readonly dosMz?: true;
-  readonly dosCom?: true;
-  /** Explicit import language committed by the analysis profile. */
-  readonly languageOverride?: GhidraLanguageOverride;
   /** Caller seeds committed by the analysis profile, applied before analysis. */
   readonly analysisSeeds?: GhidraSeedCommitment;
   readonly analysisExtensions?: readonly GhidraExtension[];
@@ -126,6 +126,10 @@ export class GhidraHeadlessLauncher implements GhidraLauncher {
     let started: SpawnedOwnedProviderProcess | undefined;
     try {
       await createGhidraRuntimeDirectories(paths, platform);
+      const nesLayoutPath = await snapshotGhidraNesLayout(
+        this.options,
+        session.runtimeRoot,
+      );
       const seedPath =
         this.options.analysisSeeds === undefined
           ? undefined
@@ -156,22 +160,14 @@ export class GhidraHeadlessLauncher implements GhidraLauncher {
       if (isAborted(options.signal))
         return err(new AnalysisCancelledError("open_binary"));
       const headlessArguments = ghidraHeadlessArguments({
+        ...this.options,
         platform,
         projectRoot: paths.projectRoot,
         targetPath: session.targetPath,
-        bridgeScriptPath: this.options.bridgeScriptPath,
         descriptorPath: paths.descriptorPath,
         ghidraLogPath: paths.ghidraLogPath,
         scriptLogPath: paths.scriptLogPath,
-        ...(this.options.dosCom === undefined
-          ? {}
-          : { dosCom: this.options.dosCom }),
-        ...(this.options.dosMz === undefined
-          ? {}
-          : { dosMz: this.options.dosMz }),
-        ...(this.options.languageOverride === undefined
-          ? {}
-          : { languageOverride: this.options.languageOverride }),
+        ...(nesLayoutPath === undefined ? {} : { nesLayoutPath }),
         ...(seedPath === undefined ? {} : { seedPath }),
       });
       const scriptCommand = ghidraHeadlessCommand({
@@ -368,7 +364,7 @@ const cleanupStartedProcess = (
       : cleanupOwnedProcessGroup(started.ownership);
 
 /** Paths encoded into one bounded analyzeHeadless invocation. */
-export interface GhidraHeadlessArgumentOptions {
+export interface GhidraHeadlessArgumentOptions extends GhidraImportOptions {
   readonly platform?: NodeJS.Platform;
   readonly projectRoot: string;
   readonly targetPath: string;
@@ -376,11 +372,10 @@ export interface GhidraHeadlessArgumentOptions {
   readonly descriptorPath: string;
   readonly ghidraLogPath: string;
   readonly scriptLogPath: string;
-  readonly dosMz?: true;
-  readonly dosCom?: true;
-  readonly languageOverride?: GhidraLanguageOverride;
   /** Canonical seed snapshot passed to the pre-analysis seed script. */
   readonly seedPath?: string;
+  /** Owned runtime file containing the committed NES layout, never inline argv JSON. */
+  readonly nesLayoutPath?: string;
 }
 
 /** Build the complete read-only headless invocation in deterministic order. */
@@ -392,48 +387,12 @@ export const ghidraHeadlessArguments = (
   const scriptPath =
     (options.platform ?? process.platform) === "win32" ? win32 : posix;
   const bridgeDirectory = scriptPath.dirname(options.bridgeScriptPath);
-  const override = options.languageOverride;
-  if (
-    override !== undefined &&
-    (options.dosMz === true || options.dosCom === true)
-  )
-    throw new Error(
-      "A Ghidra language override cannot be combined with a DOS import.",
-    );
   return [
     options.projectRoot,
     "rea-project",
     "-import",
     options.targetPath,
-    ...(options.dosMz === true
-      ? [
-          "-loader",
-          "MzLoader",
-          "-processor",
-          "x86:LE:16:Real Mode",
-          "-cspec",
-          "default",
-        ]
-      : options.dosCom === true
-        ? [
-            "-loader",
-            "BinaryLoader",
-            "-loader-baseAddr",
-            "1000:0100",
-            "-processor",
-            "x86:LE:16:Real Mode",
-            "-cspec",
-            "default",
-          ]
-        : override !== undefined
-          ? [
-              "-processor",
-              override.languageId,
-              ...(override.compilerSpecId === undefined
-                ? []
-                : ["-cspec", override.compilerSpecId]),
-            ]
-          : []),
+    ...ghidraImportArguments(options),
     "-readOnly",
     "-deleteProject",
     "-log",
@@ -442,6 +401,17 @@ export const ghidraHeadlessArguments = (
     options.scriptLogPath,
     "-scriptPath",
     bridgeDirectory,
+    ...(options.nes === undefined
+      ? []
+      : [
+          "-preScript",
+          scriptPath.join(bridgeDirectory, "ReaGhidraPrepareNes.java"),
+          ...ghidraNesPreparationArguments(
+            options.targetPath,
+            options.nes,
+            options.nesLayoutPath,
+          ),
+        ]),
     ...(options.dosCom === true
       ? [
           "-preScript",

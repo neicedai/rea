@@ -17,6 +17,7 @@ import { _electron as electron } from "playwright-core";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
+import { cleanupOwnedProcessGroup } from "../../../src/process/ProcessOwnership.js";
 
 import {
   createSystemProcessOwnershipHost,
@@ -65,15 +66,21 @@ if (state.calls === 1) {
   return { executable, statePath, releasePath };
 };
 
-const writeBlockingIdentityCompiler = async (directory: string) => {
+const writeBlockingIdentityCompiler = async (
+  directory: string,
+  response?: unknown,
+  streams: { readonly stdout?: string; readonly stderr?: string } = {},
+) => {
   const executable = join(directory, "fake-identity-xcrun");
   const statePath = join(directory, "identity-helper-state.json");
   const helperSource = `#!/usr/bin/env node
 const fs = process.getBuiltinModule("node:fs");
 fs.writeFileSync(${JSON.stringify(statePath)}, JSON.stringify({
   root: process.getBuiltinModule("node:path").dirname(fs.realpathSync(process.argv[1])),
+  arguments: process.argv.slice(2),
 }));
-setInterval(() => {}, 1000);
+process.stderr.write(${JSON.stringify(streams.stderr ?? "")});
+${response === undefined && streams.stdout === undefined ? "setInterval(() => {}, 1000);" : `process.stdout.write(${JSON.stringify(streams.stdout ?? JSON.stringify(response))});`}
 `;
   const compilerSource = `#!/usr/bin/env node
 const fs = process.getBuiltinModule("node:fs");
@@ -86,6 +93,168 @@ fs.chmodSync(output, 0o755);
   await chmod(executable, 0o755);
   return { executable, statePath };
 };
+
+const metadataSelf = {
+  pid: process.pid,
+  parent_pid: process.ppid,
+  process_group_id: process.pid,
+  uid: process.getuid?.() ?? 0,
+  status: 3,
+};
+
+it.skipIf(process.platform === "win32")(
+  "reads native metadata without commands and preserves uint32 owners and BSD states",
+  async () => {
+    const directory = await createTestTempDirectory("rea-native-metadata-");
+    const compiler = await writeBlockingIdentityCompiler(directory, {
+      results: [
+        metadataSelf,
+        { ...metadataSelf, pid: 1_000_000_001, uid: 4_294_967_294, status: 5 },
+        { ...metadataSelf, pid: 1_000_000_002, status: -1 },
+      ],
+    });
+    const host = createSystemProcessOwnershipHost(
+      "darwin",
+      { PATH: "" },
+      {
+        darwinXcrun: compiler.executable,
+      },
+    );
+    try {
+      expect(await host.listProcesses()).toEqual([
+        {
+          pid: process.pid,
+          parentPid: process.ppid,
+          processGroupId: process.pid,
+          uid: metadataSelf.uid,
+          state: "bsd:3",
+          command: null,
+        },
+        {
+          pid: 1_000_000_001,
+          parentPid: process.ppid,
+          processGroupId: process.pid,
+          uid: 4_294_967_294,
+          state: "Z",
+          command: null,
+        },
+        {
+          pid: 1_000_000_002,
+          parentPid: process.ppid,
+          processGroupId: process.pid,
+          uid: metadataSelf.uid,
+          state: "bsd:-1",
+          command: null,
+        },
+      ]);
+      expect(
+        JSON.parse(await readFile(compiler.statePath, "utf8")),
+      ).toMatchObject({
+        arguments: ["--metadata"],
+      });
+    } finally {
+      await host.close?.();
+    }
+  },
+);
+
+it.skipIf(process.platform === "win32").each([
+  { name: "malformed JSON", stdout: "{invalid" },
+  {
+    name: "failed snapshot",
+    response: { results: [], failure: "process_table_failed_13" },
+  },
+  {
+    name: "duplicate PID",
+    response: { results: [metadataSelf, metadataSelf] },
+  },
+  { name: "missing self", response: { results: [] } },
+  {
+    name: "unsafe PID",
+    response: { results: [{ ...metadataSelf, pid: 9_007_199_254_740_992 }] },
+  },
+  {
+    name: "UID overflow",
+    response: { results: [{ ...metadataSelf, uid: 4_294_967_296 }] },
+  },
+  {
+    name: "status overflow",
+    response: { results: [{ ...metadataSelf, status: 128 }] },
+  },
+  {
+    name: "unrequested command",
+    response: { results: [{ ...metadataSelf, command: "unrequested" }] },
+  },
+])(
+  "retains $name native metadata as a failure without authorizing signals",
+  async (input) => {
+    const directory = await createTestTempDirectory(
+      "rea-native-metadata-invalid-",
+    );
+    const stdout = input.stdout ?? JSON.stringify(input.response);
+    const stderr = "native producer diagnostic\n";
+    const compiler = await writeBlockingIdentityCompiler(
+      directory,
+      input.response,
+      {
+        stdout,
+        stderr,
+      },
+    );
+    const original = createSystemProcessOwnershipHost(
+      "darwin",
+      { PATH: "" },
+      {
+        darwinXcrun: compiler.executable,
+      },
+    );
+    const signalGroup = vi.fn();
+    const host = { ...original, signalGroup };
+    try {
+      await expect(host.listProcesses()).rejects.toMatchObject({
+        _tag: "AnalysisOutputError",
+        capturedOutput: { stdout, stderr, truncated: false },
+      });
+      expect(
+        await cleanupOwnedProcessGroup(
+          {
+            runId: "metadata-fixture",
+            leaderPid: 1_000_000_003,
+            processGroupId: 1_000_000_003,
+          },
+          host,
+        ),
+      ).toMatchObject({ cleaned: false });
+      expect(signalGroup).not.toHaveBeenCalled();
+    } finally {
+      await host.close?.();
+    }
+  },
+);
+
+it.skipIf(!onDarwin)(
+  "matches real native relationship metadata to a scoped command observation",
+  async () => {
+    const host = createSystemProcessOwnershipHost("darwin");
+    try {
+      const entries = await host.listProcesses();
+      const own = entries.find(({ pid }) => pid === process.pid);
+      const selected = await host.processByPid?.(process.pid);
+      expect(own).toMatchObject({
+        pid: process.pid,
+        parentPid: process.ppid,
+        uid: process.getuid?.(),
+        command: null,
+      });
+      expect(own?.processGroupId).toBe(selected?.processGroupId);
+      expect(own?.state).toMatch(/^bsd:-?\d+$/u);
+      expect(entries.every(({ command }) => command === null)).toBe(true);
+      expect(selected?.command).toEqual(expect.any(String));
+    } finally {
+      await host.close?.();
+    }
+  },
+);
 
 const waitForCompileState = async (statePath: string) => {
   const deadline = Date.now() + 5_000;
@@ -147,6 +316,80 @@ type ElectronCaptureOutcome =
   | { readonly state: "result"; readonly value: ElectronCaptureResult }
   | { readonly state: "rejected"; readonly cause: unknown };
 
+it.skipIf(process.platform === "win32")(
+  "reads an identity-only baseline without a command inventory",
+  async () => {
+    const directory = await createTestTempDirectory("rea-identity-baseline-");
+    const compiler = await writeBlockingIdentityCompiler(directory, {
+      results: [
+        { pid: process.pid, state: "readable", identity: "start-self" },
+      ],
+    });
+    const host = createSystemProcessOwnershipHost("darwin", process.env, {
+      darwinXcrun: compiler.executable,
+    });
+    try {
+      await expect(host.captureBaseline?.()).resolves.toEqual([
+        { pid: process.pid, identity: "start-self" },
+      ]);
+      expect(
+        JSON.parse(await readFile(compiler.statePath, "utf8")),
+      ).toMatchObject({
+        arguments: ["--baseline"],
+      });
+    } finally {
+      await host.close?.();
+    }
+  },
+);
+
+it.skipIf(process.platform === "win32").each([
+  {
+    name: "failed snapshot",
+    response: { results: [], failure: "process_table_failed_13" },
+    reason: /snapshot failed: process_table_failed_13/u,
+  },
+  {
+    name: "duplicate PID",
+    response: {
+      results: [0, 1].map(() => ({
+        pid: process.pid,
+        state: "readable",
+        identity: "start-self",
+      })),
+    },
+    reason: /duplicate PID/u,
+  },
+  {
+    name: "unavailable identity",
+    response: {
+      results: [{ pid: process.pid, state: "unavailable", reason: "denied" }],
+    },
+    reason: /identity.*unavailable.*denied/u,
+  },
+  {
+    name: "missing self",
+    response: { results: [] },
+    reason: /omitted REA's current process/u,
+  },
+])(
+  "rejects an incomplete identity-only baseline: $name",
+  async ({ response, reason }) => {
+    const directory = await createTestTempDirectory(
+      "rea-identity-baseline-failure-",
+    );
+    const compiler = await writeBlockingIdentityCompiler(directory, response);
+    const host = createSystemProcessOwnershipHost("darwin", process.env, {
+      darwinXcrun: compiler.executable,
+    });
+    try {
+      await expect(host.captureBaseline?.()).rejects.toThrow(reason);
+    } finally {
+      await host.close?.();
+    }
+  },
+);
+
 it("reports an actionable missing Swift compiler without installing it", async () => {
   const reader = createDarwinProcessRunTokenReader({
     xcrun: join(tmpdir(), "rea-no-such-xcrun"),
@@ -167,6 +410,76 @@ it("reports an actionable missing Swift compiler without installing it", async (
     await reader.close();
   }
 });
+
+it.skipIf(!onDarwin)(
+  "matches a real native baseline to scoped identities and preserves a missing PID",
+  async () => {
+    const host = createSystemProcessOwnershipHost("darwin");
+    try {
+      const baseline = await host.captureBaseline?.();
+      const self = await host.processByPid?.(process.pid);
+      expect(self).toMatchObject({ pid: process.pid, parentPid: process.ppid });
+      if (self === undefined)
+        throw new Error("REA is missing from its own process table");
+      const identities = await host.processIdentities?.([self]);
+      const identity = identities?.get(process.pid);
+      expect(identity?.state).toBe("readable");
+      if (identity?.state !== "readable")
+        throw new Error("REA's start identity is unavailable");
+      expect(baseline).toContainEqual({
+        pid: process.pid,
+        identity: identity.identity,
+      });
+      const child = await startProcessChild({});
+      await stopProcessChild(child.child);
+      await expect(host.processByPid?.(child.pid)).resolves.toBeUndefined();
+      await expect(host.processByPid?.(-1)).rejects.toMatchObject({
+        code: 1,
+        stderr: expect.stringMatching(/\S/u),
+      });
+    } finally {
+      await host.close?.();
+    }
+  },
+);
+
+it.skipIf(!onDarwin)(
+  "keeps native baseline liveness and failed-snapshot coverage explicit",
+  async () => {
+    const root = await createTestTempDirectory("rea-native-baseline-producer-");
+    const executable = join(root, "baseline-fixture");
+    await execFileAsync(
+      "/usr/bin/xcrun",
+      [
+        "swiftc",
+        fileURLToPath(
+          new URL(
+            "../../../bridge/process/ProcessRunTokenReader.swift",
+            import.meta.url,
+          ),
+        ),
+        fileURLToPath(
+          new URL(
+            "../../fixtures/processIdentityBaseline.swift",
+            import.meta.url,
+          ),
+        ),
+        "-o",
+        executable,
+      ],
+      { timeout: 60_000 },
+    );
+    const { stdout } = await execFileOutput(executable, [], {
+      timeout: 10_000,
+    });
+    expect(JSON.parse(stdout)).toEqual({
+      live_pids: [101],
+      identity: "123:456",
+      failed_results: 0,
+      failure: "process_table_failed_13",
+    });
+  },
+);
 
 it.skipIf(process.platform === "win32")(
   "preserves compiler diagnostics when Swift preparation fails",
@@ -567,7 +880,9 @@ it.skipIf(process.platform === "win32")(
   },
 );
 
-it.skipIf(process.platform === "win32").each(["baseline", "tokens"] as const)(
+it
+  .skipIf(process.platform === "win32")
+  .each(["baseline", "tokens", "identities", "metadata"] as const)(
   "preserves cancellation through system-host %s inspection",
   async (kind) => {
     const directory = await mkdtemp(
@@ -579,21 +894,23 @@ it.skipIf(process.platform === "win32").each(["baseline", "tokens"] as const)(
     });
     const controller = new AbortController();
     let helperRoot: string | undefined;
+    const selected = [
+      {
+        pid: process.pid,
+        parentPid: process.ppid,
+        processGroupId: process.pid,
+        state: "S",
+        command: process.execPath,
+      },
+    ];
     const inspection =
       kind === "baseline"
         ? host.captureBaseline?.(controller.signal)
-        : host.runTokens?.(
-            [
-              {
-                pid: process.pid,
-                parentPid: process.ppid,
-                processGroupId: process.pid,
-                state: "S",
-                command: process.execPath,
-              },
-            ],
-            controller.signal,
-          );
+        : kind === "metadata"
+          ? host.listProcesses(controller.signal)
+          : kind === "identities"
+            ? host.processIdentities?.(selected, controller.signal)
+            : host.runTokens?.(selected, controller.signal);
     const baseline =
       inspection?.then(
         () => ({ state: "fulfilled" as const }),
@@ -797,6 +1114,32 @@ it.skipIf(!onDarwin)(
         preservedOtherErrno: true,
         retriedAfterFreshSize: true,
       });
+      const metadata = await execFileAsync(executable, ["--metadata-probe"], {
+        encoding: "utf8",
+        timeout: 10_000,
+      });
+      expect(JSON.parse(metadata.stdout)).toEqual({
+        table: {
+          results: [
+            {
+              pid: 77,
+              parent_pid: 11,
+              process_group_id: 55,
+              uid: 4_294_967_294,
+              status: 3,
+            },
+            {
+              pid: 88,
+              parent_pid: 11,
+              process_group_id: 55,
+              uid: 4_294_967_294,
+              status: 5,
+            },
+          ],
+        },
+        duplicateFailure: "process_table_duplicate_pid",
+        oversizedFailure: "process_table_invalid_size",
+      });
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -806,18 +1149,22 @@ it.skipIf(!onDarwin)(
 it.skipIf(!onDarwin)(
   "reads exact ownership keys and preserves unknowns after process title changes",
   async () => {
+    const root = await mkdtemp(join(tmpdir(), "rea-process-token-untagged-"));
     const host = createSystemProcessOwnershipHost("darwin");
-    const children: Awaited<ReturnType<typeof startNodeChild>>[] = [];
+    const children: Awaited<ReturnType<typeof startProcessChild>>[] = [];
     try {
-      const decoy = await startNodeChild({
-        DECOY: "words REA_PROCESS_RUN_ID=synthetic-decoy",
-      });
+      const executable = await compileUntaggedProcess(root);
+      const decoy = await startProcessChild(
+        { DECOY: "words REA_PROCESS_RUN_ID=synthetic-decoy" },
+        executable,
+        [],
+      );
       children.push(decoy);
-      const owned = await startNodeChild({
+      const owned = await startProcessChild({
         REA_PROCESS_RUN_ID: "synthetic-owned",
       });
       children.push(owned);
-      const titleMutated = await startNodeChild(
+      const titleMutated = await startProcessChild(
         { REA_PROCESS_RUN_ID: "synthetic-title-mutated" },
         process.execPath,
         ["-e", 'process.title = "npm run check"; setInterval(() => {}, 1_000)'],
@@ -825,9 +1172,7 @@ it.skipIf(!onDarwin)(
       children.push(titleMutated);
       await expect
         .poll(async () => {
-          const process = (await host.listProcesses()).find(
-            ({ pid }) => pid === titleMutated.pid,
-          );
+          const process = await host.processByPid?.(titleMutated.pid);
           return process?.command ?? "";
         })
         .toMatch(/^npm run check/u);
@@ -858,9 +1203,10 @@ it.skipIf(!onDarwin)(
       expect(identities?.get(titleMutated.pid)?.state).toBe("readable");
     } finally {
       try {
-        await Promise.all(children.map(({ child }) => stopNodeChild(child)));
+        await Promise.all(children.map(({ child }) => stopProcessChild(child)));
       } finally {
         await host.close?.();
+        await rm(root, { recursive: true, force: true });
       }
     }
   },
@@ -871,7 +1217,7 @@ it.skipIf(!onDarwin)(
   async () => {
     const root = await mkdtemp(join(tmpdir(), "rea-process-token-padding-"));
     const host = createSystemProcessOwnershipHost("darwin");
-    const children: Awaited<ReturnType<typeof startNodeChild>>[] = [];
+    const children: Awaited<ReturnType<typeof startProcessChild>>[] = [];
     try {
       const executables = [join(root, "n"), join(root, "node")];
       for (const executable of executables)
@@ -881,7 +1227,7 @@ it.skipIf(!onDarwin)(
         if (executable === undefined)
           throw new Error("test executable is missing");
         children.push(
-          await startNodeChild(
+          await startProcessChild(
             { REA_PROCESS_RUN_ID: `synthetic-padding-${String(index)}` },
             executable,
             ["-e", "setInterval(() => {}, 1_000)", "", "FOO=bar"],
@@ -889,7 +1235,9 @@ it.skipIf(!onDarwin)(
           ),
         );
       }
-      children.push(await startNodeChild({}));
+      children.push(
+        await startProcessChild({}, await compileUntaggedProcess(root), []),
+      );
       const processes = await host.listProcesses();
       const entries = children.map(({ pid }) => {
         const entry = processes.find((process) => process.pid === pid);
@@ -904,14 +1252,33 @@ it.skipIf(!onDarwin)(
         { state: "readable" },
       ]);
     } finally {
-      for (const { child } of children) await stopNodeChild(child);
+      for (const { child } of children) await stopProcessChild(child);
       await host.close?.();
       await rm(root, { recursive: true, force: true });
     }
   },
 );
 
-const startNodeChild = async (
+// The host Node image may carry Apple's platform flag. An owned source-built
+// image makes token absence and an empty environment independently observable.
+const compileUntaggedProcess = async (root: string): Promise<string> => {
+  const executable = join(root, "native-idle");
+  await execFileAsync(
+    "/usr/bin/xcrun",
+    [
+      "clang",
+      fileURLToPath(
+        new URL("../../fixtures/processRunTokenIdle.c", import.meta.url),
+      ),
+      "-o",
+      executable,
+    ],
+    { timeout: 60_000 },
+  );
+  return executable;
+};
+
+const startProcessChild = async (
   environment: NodeJS.ProcessEnv,
   command = process.execPath,
   arguments_: readonly string[] = ["-e", "setInterval(() => {}, 1_000)"],
@@ -931,7 +1298,7 @@ const startNodeChild = async (
   return { child, pid: child.pid };
 };
 
-const stopNodeChild = async (child: ChildProcess) => {
+const stopProcessChild = async (child: ChildProcess) => {
   if (child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise<void>((resolve) =>
     child.once("exit", () => resolve()),

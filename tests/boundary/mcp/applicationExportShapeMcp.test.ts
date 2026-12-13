@@ -1,4 +1,4 @@
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it } from "vitest";
 import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
@@ -27,7 +27,7 @@ it("executes the advertised export presence example with matching analyzed Evide
   if (example === undefined)
     throw new Error("Missing advertised presence example");
   const { client, close } = await createApplicationMcpHarness();
-  onTestFinished(close);
+
   const listing = await client.listTools();
   const advertised = listing.tools.find(
     ({ name }) => name === "compare_javascript_export_shapes",
@@ -78,7 +78,7 @@ it("executes the advertised export presence example with matching analyzed Evide
 
 it("traces example semantic modules with their parsed artifact digests", async () => {
   const { client, close } = await createApplicationMcpHarness();
-  onTestFinished(close);
+
   for (const application of [
     JAVASCRIPT_EXPORT_SHAPE_COMPARISON_EXAMPLE.left,
     JAVASCRIPT_EXPORT_SHAPE_COMPARISON_EXAMPLE.right,
@@ -274,7 +274,7 @@ describe("repeated partial export comparisons", () => {
         }),
       );
       const { client, session, close } = await createApplicationMcpHarness();
-      onTestFinished(close);
+
       if (mode === "retained")
         for (const { left, right } of pairs)
           for (const evidence of [left, right])
@@ -376,7 +376,7 @@ describe("source-produced export comparison inventories", () => {
       analyzeSourceEvidence(source),
     ]);
     const { client, session, close } = await createApplicationMcpHarness();
-    onTestFinished(close);
+
     const response = await client.callTool({
       name: "compare_javascript_export_shapes",
       arguments: {

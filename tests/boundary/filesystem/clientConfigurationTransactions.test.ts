@@ -1,3 +1,7 @@
+import {
+  expectClientUnchanged,
+  expectClientConfigured,
+} from "../../support/clientConfiguration.js";
 import { chmod, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -50,11 +54,7 @@ describe("TOML client configuration comparison", () => {
     expect(await readFile(configPath, "utf8")).toContain(
       `unrelated = ${value}`,
     );
-    expect(
-      await configureClientConfiguration(client, {}, ["rea", "mcp"]),
-    ).toEqual({
-      status: "unchanged",
-    });
+    await expectClientUnchanged(client, {}, ["rea", "mcp"]);
   });
 });
 
@@ -134,18 +134,14 @@ describe("Codex configuration text preservation", () => {
       const client = { name: "codex", format: "toml", configPath } as const;
       await writeFile(configPath, original);
 
-      expect(
-        await configureClientConfiguration(client, {}, ["rea", "mcp"]),
-      ).toMatchObject({ status: "configured" });
+      await expectClientConfigured(client, {}, ["rea", "mcp"]);
       const configured = await readFile(configPath, "utf8");
       for (const text of preserved) expect(configured).toContain(text);
       expect(unrelatedValues(configured)).toEqual(unrelatedValues(original));
       expect(configured.startsWith("\uFEFF")).toBe(
         original.startsWith("\uFEFF"),
       );
-      expect(
-        await configureClientConfiguration(client, {}, ["rea", "mcp"]),
-      ).toEqual({ status: "unchanged" });
+      await expectClientUnchanged(client, {}, ["rea", "mcp"]);
       expect(await readFile(configPath, "utf8")).toBe(configured);
 
       expect(

@@ -16,7 +16,7 @@ import { nativeUiScenarioInputSchema } from "../domain/native/nativeUiObservatio
 import { PRODUCT_IDENTITY } from "../identity.js";
 import { logCliCommand } from "../cliLogging.js";
 import { CLI_COMMANDS } from "../cliCommandNames.js";
-import { swiftSymbolsSchema } from "../contracts/native/nativeToolContracts.js";
+import { swiftSymbolsSchema } from "../domain/native/swiftSymbols.js";
 import type { Logger } from "pino";
 import { isReferenceSourceImportCliFailure } from "./referenceSourceImportStatus.js";
 import type { CliInstance } from "./types.js";

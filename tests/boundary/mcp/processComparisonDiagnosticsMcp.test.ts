@@ -1,9 +1,9 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 
 import { compareProcessEvidenceFiles } from "../../../src/application/process/ProcessCli.js";
 import { PROCESS_PROVIDER } from "../../../src/domain/process/processEvidenceProvider.js";
@@ -15,7 +15,7 @@ import {
 } from "../../../src/domain/evidence.js";
 import { jsonValueSchema } from "../../../src/domain/jsonValue.js";
 import { digestProcessCommitment } from "../../../src/domain/process/processScenario.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 
@@ -49,15 +49,11 @@ const connect = async () => {
   const session = createTestBinarySession(() => {
     throw new Error("Process comparison must not launch a provider");
   });
-  const server = createServer({ kind: "session", session });
-  const client = new Client({ name: "process-comparison-test", version: "1" });
-  onTestFinished(async () => {
-    await Promise.allSettled([client.close(), server.close(), session.close()]);
+  const { client } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "process-comparison-test", version: "1" },
   });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+
   return client;
 };
 

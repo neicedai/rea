@@ -1,3 +1,4 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { ok as resultOk } from "../../../src/domain/result.js";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vitest";
@@ -140,16 +141,15 @@ describe("function comparison MCP integration", () => {
     expect(session.recordEvidence(FUNCTION_COMPARISON_EXAMPLE.right).ok).toBe(
       true,
     );
-    const server = createServer({ kind: "session", session });
-    const client = new Client({
-      name: "function-comparison-test",
-      version: "1",
+    const { client, close: closeMcp } = await createApplicationMcpHarness({
+      session,
+      identity: {
+        name: "function-comparison-test",
+        version: "1",
+      },
     });
-    const [clientTransport, serverTransport] =
-      InMemoryTransport.createLinkedPair();
+
     try {
-      await server.connect(serverTransport);
-      await client.connect(clientTransport);
       const result = await client.callTool({
         name: "compare_functions",
         arguments: {
@@ -182,11 +182,7 @@ describe("function comparison MCP integration", () => {
         },
       });
     } finally {
-      await Promise.allSettled([
-        client.close(),
-        server.close(),
-        session.close(),
-      ]);
+      await closeMcp();
     }
   });
 
@@ -196,13 +192,12 @@ describe("function comparison MCP integration", () => {
       execute: () => Promise.resolve(observed(null)),
       close: () => Promise.resolve(resultOk(null)),
     }));
-    const server = createServer({ kind: "session", session });
-    const client = new Client({ name: "function-link-test", version: "1" });
-    const [clientTransport, serverTransport] =
-      InMemoryTransport.createLinkedPair();
+    const { client, close: closeMcp } = await createApplicationMcpHarness({
+      session,
+      identity: { name: "function-link-test", version: "1" },
+    });
+
     try {
-      await server.connect(serverTransport);
-      await client.connect(clientTransport);
       const result = await client.callTool({
         name: "compare_functions",
         arguments: {
@@ -215,11 +210,7 @@ describe("function comparison MCP integration", () => {
         normalized_result: { status: expect.any(String) },
       });
     } finally {
-      await Promise.allSettled([
-        client.close(),
-        server.close(),
-        session.close(),
-      ]);
+      await closeMcp();
     }
   });
 
@@ -240,16 +231,15 @@ describe("function comparison MCP integration", () => {
     );
     session.recordEvidence(wrong);
     session.recordEvidence(FUNCTION_COMPARISON_EXAMPLE.right);
-    const server = createServer({ kind: "session", session });
-    const client = new Client({
-      name: "function-authority-test",
-      version: "1",
+    const { client, close: closeMcp } = await createApplicationMcpHarness({
+      session,
+      identity: {
+        name: "function-authority-test",
+        version: "1",
+      },
     });
-    const [clientTransport, serverTransport] =
-      InMemoryTransport.createLinkedPair();
+
     try {
-      await server.connect(serverTransport);
-      await client.connect(clientTransport);
       const result = await client.callTool({
         name: "compare_functions",
         arguments: {
@@ -260,11 +250,7 @@ describe("function comparison MCP integration", () => {
       expect(result.isError).toBe(true);
       expect(session.exportEvidenceBundle().records).toHaveLength(2);
     } finally {
-      await Promise.allSettled([
-        client.close(),
-        server.close(),
-        session.close(),
-      ]);
+      await closeMcp();
     }
   });
 });

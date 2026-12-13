@@ -1,7 +1,8 @@
+import { inspectAllowedPage } from "../../support/browser/pageCapture.js";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { CdpBrowserProvider } from "../../../src/browser/CdpBrowserProvider.js";
-import { inspectWebPageInputSchema } from "../../../src/domain/browserObservation.js";
+
 import type { WebPageInspection } from "../../../src/domain/browserObservationSchemas.js";
 import { compareWebCaptures } from "../../../src/domain/webCaptureDiff.js";
 import {
@@ -26,13 +27,9 @@ describe("web capture diff", () => {
   it("reports stable observed changes while preserving unknown dimensions", async () => {
     const browser = await startFakeCdpBrowser();
     browsers.push(browser);
-    const captured = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
+    const captured = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      browser,
     );
     if (!captured.ok) throw captured.error;
     markSectionsComplete(captured.value, ["scripts"]);
@@ -105,13 +102,9 @@ describe("web capture diff", () => {
   it("does not claim unchanged when a relevant section is incomplete", async () => {
     const browser = await startFakeCdpBrowser();
     browsers.push(browser);
-    const captured = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
+    const captured = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      browser,
     );
     if (!captured.ok) throw captured.error;
     const incomplete = structuredClone(captured.value);
@@ -133,14 +126,10 @@ describe("web capture WebSocket comparison", () => {
   it("compares complete ordered WebSocket streams by source URL, not request IDs", async () => {
     const browser = await startFakeCdpBrowser({ binaryWebSocketEvent: true });
     browsers.push(browser);
-    const captured = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-        include_websocket_shapes: true,
-      }),
+    const captured = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      browser,
+      { include_websocket_shapes: true },
     );
     if (!captured.ok) throw captured.error;
     const before = structuredClone(captured.value);
@@ -237,14 +226,10 @@ describe("web capture WebSocket shape comparison", () => {
   it("aligns WebSocket shape streams only through common known coverage", async () => {
     const browser = await startFakeCdpBrowser({ binaryWebSocketEvent: true });
     browsers.push(browser);
-    const captured = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-        include_websocket_shapes: true,
-      }),
+    const captured = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      browser,
+      { include_websocket_shapes: true },
     );
     if (!captured.ok) throw captured.error;
     const before = structuredClone(captured.value);
@@ -336,14 +321,10 @@ describe("web capture WebSocket shape coverage", () => {
   it("keeps unchanged unknown when selected WebSocket shapes are unavailable", async () => {
     const browser = await startFakeCdpBrowser();
     browsers.push(browser);
-    const captured = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-        include_websocket_shapes: true,
-      }),
+    const captured = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      browser,
+      { include_websocket_shapes: true },
     );
     if (!captured.ok) throw captured.error;
     const unavailable = structuredClone(captured.value);
@@ -400,13 +381,9 @@ describe("web capture WebSocket payload byte coverage", () => {
   it("keeps unknown byte counts out of differences while comparing known metadata", async () => {
     const browser = await startFakeCdpBrowser({ binaryWebSocketEvent: true });
     browsers.push(browser);
-    const captured = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
+    const captured = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      browser,
     );
     if (!captured.ok) throw captured.error;
     const known = structuredClone(captured.value);
@@ -449,13 +426,9 @@ describe("web capture diff", () => {
   it("ignores transient request IDs and capture-approval state", async () => {
     const browser = await startFakeCdpBrowser();
     browsers.push(browser);
-    const captured = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
+    const captured = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      browser,
     );
     if (!captured.ok) throw captured.error;
     const after = structuredClone(captured.value);
@@ -488,13 +461,9 @@ describe("web capture redirect comparison", () => {
   it("ignores redirect event times but compares redirect semantics", async () => {
     const browser = await startFakeCdpBrowser();
     browsers.push(browser);
-    const captured = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
+    const captured = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      browser,
     );
     if (!captured.ok) throw captured.error;
     const before = structuredClone(captured.value);
@@ -556,13 +525,9 @@ describe("web capture diff incomplete inventories", () => {
     async (section) => {
       const browser = await startFakeCdpBrowser();
       browsers.push(browser);
-      const captured = await new CdpBrowserProvider().inspectPage(
-        inspectWebPageInputSchema.parse({
-          cdp_endpoint: browser.endpoint,
-          allowed_origins: [browser.allowedOrigin],
-          target_id: "allowed-page",
-          observation_ms: 0,
-        }),
+      const captured = await inspectAllowedPage(
+        new CdpBrowserProvider(),
+        browser,
       );
       if (!captured.ok) throw captured.error;
       const complete = structuredClone(captured.value);
@@ -612,16 +577,14 @@ describe("web capture diff semantics and fingerprints", () => {
   it("detects accessibility semantics and storage inventory changes", async () => {
     const browser = await startFakeCdpBrowser({ extraCollections: true });
     browsers.push(browser);
-    const captured = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
+    const captured = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      browser,
+      {
         include_accessibility_text: true,
         include_storage_keys: true,
         include_storage_fingerprints: true,
-      }),
+      },
     );
     if (!captured.ok) throw captured.error;
     const compareAfter = (after: typeof captured.value) =>
@@ -687,16 +650,14 @@ describe("web capture diff completeness", () => {
   it("uses complete redacted fingerprints but keeps incomplete evidence unknown", async () => {
     const browser = await startFakeCdpBrowser({ extraCollections: true });
     browsers.push(browser);
-    const captured = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
+    const captured = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      browser,
+      {
         include_accessibility_text: true,
         include_storage_keys: true,
         include_storage_fingerprints: true,
-      }),
+      },
     );
     if (!captured.ok) throw captured.error;
     const identical = structuredClone(captured.value);

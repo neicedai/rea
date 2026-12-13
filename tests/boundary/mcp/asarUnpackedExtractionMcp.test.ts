@@ -1,28 +1,25 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import type { Client } from "@modelcontextprotocol/client";
 import { expect, it, onTestFinished } from "vitest";
 import { z } from "zod";
 
 import { ArtifactProvider } from "../../../src/artifacts/ArtifactProvider.js";
 import { parseEvidence } from "../../../src/domain/evidence.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
 import { createStrippedAsarAddon } from "../../fixtures/strippedAsarAddon.js";
 
 const openArchive = async (archive: string): Promise<Client> => {
   const session = createTestBinarySession(new ArtifactProvider(process.env));
-  const server = createServer({ kind: "session", session });
-  const client = new Client({ name: "asar-unpacked-extraction", version: "1" });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
-  onTestFinished(async () => {
-    await Promise.allSettled([client.close(), server.close(), session.close()]);
+  const { client } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "asar-unpacked-extraction", version: "1" },
   });
+
   const opened = await client.callTool({
     name: "open_binary",
     arguments: { path: archive },

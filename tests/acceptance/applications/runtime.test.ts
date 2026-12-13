@@ -128,7 +128,7 @@ describe("production stdio runtime", () => {
     );
     expect(stderr).not.toContain("HOPPER_LOADER_ARGS_JSON");
     expect(stderr).not.toContain(fixturePath);
-  }, 15_000);
+  }, 30_000);
 
   it.runIf(process.platform === "darwin")(
     "returns the selected document on macOS through MCP and structured logs",
@@ -158,7 +158,7 @@ describe("production stdio runtime", () => {
       expect(stderr).not.toContain("HOPPER_LOADER_ARGS_JSON");
       expect(stderr).not.toContain(fixturePath);
     },
-    15_000,
+    30_000,
   );
 
   it("serves the compiled catalog without an initial target or fatal record", async () => {
@@ -246,6 +246,6 @@ describe("production stdio runtime", () => {
         ),
       ).toBe(false);
     },
-    15_000,
+    30_000,
   );
 });

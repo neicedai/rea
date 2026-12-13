@@ -1,7 +1,8 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { z } from "zod";
 
 import { BinaryLayoutService } from "../../../src/application/binaryDiagnostics/BinaryLayoutService.js";
@@ -16,7 +17,7 @@ import {
   createJavaScriptApplicationGraph,
   createJavaScriptApplicationNode,
 } from "../../../src/domain/javascript/javascriptApplicationGraph.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import {
   analysisViewJavaScriptEvidence,
   analysisViewJavaScriptAnalysisWithSource,
@@ -31,20 +32,12 @@ const connect = async (binaryLayout?: BinaryLayoutService) => {
   const session = createTestBinarySession(() => {
     throw new Error("selected views must not start a deep provider");
   });
-  const server = createServer(
-    { kind: "session", session },
-    binaryLayout === undefined ? {} : { binaryLayout },
-  );
-  const client = new Client({ name: "analysis-view-mcp", version: "1" });
-  onTestFinished(async () => {
-    await client.close();
-    await server.close();
-    await session.close();
+  const { client } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "analysis-view-mcp", version: "1" },
+    serverOptions: binaryLayout === undefined ? {} : { binaryLayout },
   });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+
   return { client, session };
 };
 

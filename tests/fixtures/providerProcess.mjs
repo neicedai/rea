@@ -50,9 +50,9 @@ switch (mode) {
       process.execPath,
       [
         "-e",
-        "setInterval(() => undefined, 1000); setTimeout(() => process.exit(0), 10000)",
+        "process.on('disconnect', () => process.exit(0)); setInterval(() => undefined, 1000)",
       ],
-      { detached: true, stdio: "ignore" },
+      { detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"] },
     );
     await new Promise((resolve, reject) => {
       detachedChild.once("spawn", resolve);
@@ -62,6 +62,7 @@ switch (mode) {
     process.once("SIGTERM", () => stopDetachedFixture("SIGTERM"));
     await write(process.stdout, `ready:${detachedChild.pid}\n`);
     detachedChild.unref();
+    detachedChild.channel?.unref();
     keepAlive();
     break;
   }

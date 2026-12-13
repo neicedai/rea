@@ -1,35 +1,13 @@
-/** Possible effects across a tool's supported inputs, including temporary work. */
-export interface ToolEffects {
-  readonly mutatesTarget: boolean;
-  /** Includes additive Evidence recording, navigation state, and unknown updates. */
-  readonly mutatesSession: boolean;
-  readonly writesFilesystem: boolean;
-  readonly launchesProcess: boolean;
-  readonly accessesNetwork: boolean;
-  readonly changesUiState: boolean;
-  readonly mayDiscardData: boolean;
-  readonly idempotent: boolean;
-}
-
-/** MCP execution hints derived only from canonical effects. */
-export interface DerivedToolAnnotations {
-  readonly readOnlyHint: boolean;
-  readonly destructiveHint: boolean;
-  readonly idempotentHint: boolean;
-  readonly openWorldHint: boolean;
-}
-
-const effects = (overrides: Partial<ToolEffects> = {}): ToolEffects => ({
-  mutatesTarget: false,
-  mutatesSession: false,
-  writesFilesystem: false,
-  launchesProcess: false,
-  accessesNetwork: false,
-  changesUiState: false,
-  mayDiscardData: false,
-  idempotent: true,
-  ...overrides,
-});
+import {
+  effects,
+  annotationsFromEffects,
+  type ToolEffects,
+} from "./toolEffectSemantics.js";
+export { annotationsFromEffects } from "./toolEffectSemantics.js";
+export type {
+  ToolEffects,
+  DerivedToolAnnotations,
+} from "./toolEffectSemantics.js";
 
 const evidence = effects({ mutatesSession: true });
 const nativeEvidence = effects({ mutatesSession: true, launchesProcess: true });
@@ -81,6 +59,17 @@ export const TOOL_EFFECTS: Readonly<Record<string, ToolEffects>> = {
     launchesProcess: true,
   }),
   inspect_pe_resources: evidence,
+  inspect_nes_cartridge: evidence,
+  inspect_snes_cartridge: evidence,
+  disassemble_snes_code: evidence,
+  discover_snes_code: evidence,
+  trace_nes_mapper_writes: evidence,
+  trace_nes_mapper_events: evidence,
+  trace_nes_code: evidence,
+  explore_nes_code: evidence,
+  discover_nes_code: evidence,
+  analyze_cartridge_gameplay: evidence,
+  compare_cartridge_gameplay: evidence,
   inspect_analysis_view: evidence,
   inspect_firmware_regions: effects({
     mutatesSession: true,
@@ -488,24 +477,6 @@ export const TOOL_EFFECTS: Readonly<Record<string, ToolEffects>> = {
   update_unknown: effects({ mutatesSession: true, idempotent: false }),
   verify_unknown_resolution: effects(),
 };
-
-/** Derive MCP annotations without tool-name or tool-family heuristics. */
-export const annotationsFromEffects = (
-  value: ToolEffects,
-): DerivedToolAnnotations => ({
-  readOnlyHint: !(
-    value.mutatesTarget ||
-    value.mutatesSession ||
-    value.writesFilesystem ||
-    value.launchesProcess ||
-    value.accessesNetwork ||
-    value.changesUiState ||
-    value.mayDiscardData
-  ),
-  destructiveHint: value.mayDiscardData,
-  idempotentHint: value.idempotent,
-  openWorldHint: value.launchesProcess || value.accessesNetwork,
-});
 
 /** Resolve the audited metadata for one public tool. */
 export const toolContractMetadata = (name: string) => {

@@ -2,7 +2,7 @@ import { access, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { PendingOperations } from "../../../src/process/PendingOperations.js";
 import { PrivateRuntimeRoot } from "../../../src/process/PrivateRuntimeRoot.js";
@@ -452,99 +452,148 @@ describe("provider process spawning primitives", () => {
       await stopProviderProcessFixture(spawned.process);
     }
   });
+});
 
+describe("provider process detached descendants", () => {
   it.skipIf(process.platform === "win32")(
     "cleans a real descendant that starts a distinct process group",
     async () => {
-      const spawned = await spawnOwnedProviderProcess({
-        command: process.execPath,
-        arguments: [processFixturePath, "detached-child"],
-        runId: "provider-process-lineage-run",
-      });
-      let detachedChildPid: number | undefined;
-      try {
-        detachedChildPid = await waitForDetachedProviderChild(spawned.process);
-        const observation = await observeOwnedProcessLineage(spawned.ownership);
-        expect(observation).toEqual({
-          status: "verified",
-          observedAt: expect.stringMatching(
-            /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u,
-          ),
-          lineage: {
-            runId: "provider-process-lineage-run",
-            launcherPid: spawned.process.pid,
-            launcherParentPid: process.pid,
-            processGroupId: spawned.process.pid,
-            descendants: [
-              {
-                pid: detachedChildPid,
-                parentPid: spawned.process.pid,
-                processGroupId: detachedChildPid,
-              },
-            ],
-          },
+      const workflow = (async () => {
+        const spawned = await spawnOwnedProviderProcess({
+          command: process.execPath,
+          arguments: [processFixturePath, "detached-child"],
+          runId: "provider-process-lineage-run",
         });
-        await expect(
-          cleanupOwnedProcessGroup(spawned.ownership),
-        ).resolves.toEqual({ cleaned: true, signaled: true });
-        await Promise.all([
-          waitForPidExit(spawned.ownership.leaderPid),
-          waitForPidExit(detachedChildPid),
-        ]);
-      } finally {
-        await cleanupOwnedProcessGroup(spawned.ownership);
-        if (detachedChildPid !== undefined)
-          await cleanupOwnedProcessGroup({
-            runId: spawned.ownership.runId,
-            leaderPid: detachedChildPid,
-            processGroupId: detachedChildPid,
+        let detachedChildPid: number | undefined;
+        let primary: { readonly cause: unknown } | undefined;
+        try {
+          detachedChildPid = await waitForDetachedProviderChild(
+            spawned.process,
+          );
+          const observation = await observeOwnedProcessLineage(
+            spawned.ownership,
+          );
+          expect(observation).toEqual({
+            status: "verified",
+            observedAt: expect.stringMatching(
+              /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u,
+            ),
+            lineage: {
+              runId: "provider-process-lineage-run",
+              launcherPid: spawned.process.pid,
+              launcherParentPid: process.pid,
+              processGroupId: spawned.process.pid,
+              descendants: [
+                {
+                  pid: detachedChildPid,
+                  parentPid: spawned.process.pid,
+                  processGroupId: detachedChildPid,
+                },
+              ],
+            },
           });
-        await waitForPidExit(spawned.ownership.leaderPid);
-        if (detachedChildPid !== undefined)
-          await waitForPidExit(detachedChildPid);
-      }
+          await expect(
+            cleanupOwnedProcessGroup(spawned.ownership),
+          ).resolves.toEqual({ cleaned: true, signaled: true });
+          await Promise.all([
+            waitForPidExit(spawned.ownership.leaderPid),
+            waitForPidExit(detachedChildPid),
+          ]);
+        } catch (cause: unknown) {
+          primary = { cause };
+        }
+        const failures: unknown[] = [];
+        try {
+          if (
+            spawned.process.exitCode === null &&
+            spawned.process.signalCode === null
+          )
+            spawned.process.kill("SIGTERM");
+        } catch (cause: unknown) {
+          failures.push(cause);
+        }
+        const groups = [
+          spawned.ownership,
+          ...(detachedChildPid === undefined
+            ? []
+            : [
+                {
+                  runId: spawned.ownership.runId,
+                  leaderPid: detachedChildPid,
+                  processGroupId: detachedChildPid,
+                },
+              ]),
+        ];
+        for (const group of groups)
+          try {
+            const result = await cleanupOwnedProcessGroup(group);
+            if (!result.cleaned) throw new Error(result.reason);
+          } catch (cause: unknown) {
+            failures.push(cause);
+          }
+        for (const group of groups)
+          try {
+            await waitForPidExit(group.leaderPid);
+          } catch (cause: unknown) {
+            failures.push(cause);
+          }
+        if (failures.length > 0)
+          throw new AggregateError(
+            [...(primary === undefined ? [] : [primary.cause]), ...failures],
+            "Owned provider fixture cleanup failed",
+          );
+        if (primary !== undefined) throw primary.cause;
+      })();
+      onTestFinished(() => workflow, 45_000);
+      await workflow;
     },
+    45_000,
   );
 
   it.skipIf(process.platform === "win32")(
     "stops a detached fixture descendant when its launcher receives SIGTERM",
     async () => {
-      const launcher = spawnProviderProcessFixture("detached-child");
-      let detachedChildPid: number | undefined;
-      const cleanup = async (): Promise<void> => {
-        await stopProviderProcessFixture(launcher);
-        if (detachedChildPid === undefined) return;
+      const workflow = (async () => {
+        const launcher = spawnProviderProcessFixture("detached-child");
+        let detachedChildPid: number | undefined;
+        const cleanup = async (): Promise<void> => {
+          if (launcher.exitCode === null && launcher.signalCode === null)
+            launcher.kill("SIGTERM");
+          await stopProviderProcessFixture(launcher);
+          if (detachedChildPid === undefined) return;
+          await waitForPidExit(detachedChildPid);
+        };
         try {
-          process.kill(detachedChildPid, "SIGKILL");
+          detachedChildPid = await waitForDetachedProviderChild(launcher);
+          const launcherPid = launcher.pid;
+          if (launcherPid === undefined)
+            throw new Error("Detached fixture launcher did not expose a PID");
+          launcher.kill("SIGTERM");
+          await Promise.all([
+            waitForPidExit(launcherPid),
+            waitForPidExit(detachedChildPid),
+          ]);
         } catch (cause: unknown) {
-          if (
-            !(
-              cause instanceof Error &&
-              "code" in cause &&
-              cause.code === "ESRCH"
-            )
-          )
-            throw cause;
+          try {
+            await cleanup();
+          } catch (cleanupError: unknown) {
+            throw new AggregateError(
+              [cause, cleanupError],
+              "Fixture workflow and cleanup failed",
+            );
+          }
+          throw cause;
         }
-      };
-      try {
-        detachedChildPid = await waitForDetachedProviderChild(launcher);
-        const launcherPid = launcher.pid;
-        if (launcherPid === undefined)
-          throw new Error("Detached fixture launcher did not expose a PID");
-        launcher.kill("SIGTERM");
-        await Promise.all([
-          waitForPidExit(launcherPid),
-          waitForPidExit(detachedChildPid),
-        ]);
-      } catch (cause: unknown) {
         await cleanup();
-        throw cause;
-      }
-      await cleanup();
+      })();
+      onTestFinished(() => workflow, 45_000);
+      await workflow;
     },
+    45_000,
   );
+});
 
+describe("provider process launcher admission", () => {
   it("allows interpreter launchers to rely on parent and run-token identity", async () => {
     const spawned = await spawnOwnedProviderProcess({
       command: process.execPath,

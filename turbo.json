@@ -89,6 +89,7 @@
       ]
     },
     "test:run": {
+      "env": ["REA_TEST_FAIL_FAST"],
       "dependsOn": [
         "artifacts:mcp-catalog",
         "artifacts:product-catalog",

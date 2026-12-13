@@ -1,3 +1,7 @@
+import {
+  allowedPageSelection,
+  inspectAllowedPage,
+} from "../../support/browser/pageCapture.js";
 import { digestCanonicalValue } from "../../../src/domain/canonicalDigest.js";
 import type { JsonValue } from "../../../src/domain/jsonValue.js";
 import { compareWebCaptures } from "../../../src/domain/webCaptureDiff.js";
@@ -18,10 +22,7 @@ describe("CdpBrowserProvider: approved accessibility and source capture", () => 
     const browser = await startFakeCdpBrowser();
     trackBrowser(browser);
     const request = inspectWebPageInputSchema.parse({
-      cdp_endpoint: browser.endpoint,
-      allowed_origins: [browser.allowedOrigin],
-      target_id: "allowed-page",
-      observation_ms: 0,
+      ...allowedPageSelection(browser),
       include_accessibility_text: true,
     });
     const result = await new CdpBrowserProvider().inspectPage(request);
@@ -40,15 +41,9 @@ describe("CdpBrowserProvider: approved accessibility and source capture", () => 
     const browser = await startFakeCdpBrowser();
     trackBrowser(browser);
     const provider = new CdpBrowserProvider();
-    const result = await provider.inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-        include_script_sources: true,
-      }),
-    );
+    const result = await inspectAllowedPage(provider, browser, {
+      include_script_sources: true,
+    });
 
     if (!result.ok) throw result.error;
     expect(result.value.scripts.items[0]?.source).toEqual(
@@ -134,10 +129,7 @@ describe("CdpBrowserProvider: approved accessibility and source capture", () => 
     trackBrowser(browser);
     const result = await new CdpBrowserProvider().analyzeBundle(
       analyzeWebBundleInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
+        ...allowedPageSelection(browser),
         fetch_source_maps: true,
       }),
     );
@@ -180,10 +172,7 @@ describe("CdpBrowserProvider: transient WebMCP frames", () => {
     trackBrowser(browser);
     const result = await new CdpBrowserProvider().discoverWebMcpTools(
       discoverWebMcpToolsInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
+        ...allowedPageSelection(browser),
       }),
     );
 
@@ -211,10 +200,7 @@ describe("CdpBrowserProvider: transient WebMCP frames", () => {
     trackBrowser(browser);
     const result = await new CdpBrowserProvider().discoverWebMcpTools(
       discoverWebMcpToolsInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
+        ...allowedPageSelection(browser),
       }),
     );
 
@@ -236,10 +222,7 @@ describe("CdpBrowserProvider: transient WebMCP frames", () => {
     trackBrowser(browser);
     const result = await new CdpBrowserProvider().discoverWebMcpTools(
       discoverWebMcpToolsInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
+        ...allowedPageSelection(browser),
       }),
     );
 
@@ -261,10 +244,7 @@ describe("CdpBrowserProvider: WebMCP discovery and completeness", () => {
     trackBrowser(browser);
     const result = await new CdpBrowserProvider().discoverWebMcpTools(
       discoverWebMcpToolsInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
+        ...allowedPageSelection(browser),
       }),
     );
 
@@ -321,10 +301,7 @@ describe("CdpBrowserProvider: WebMCP discovery and completeness", () => {
     trackBrowser(browser);
     const result = await new CdpBrowserProvider().discoverWebMcpTools(
       discoverWebMcpToolsInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
+        ...allowedPageSelection(browser),
       }),
     );
 
@@ -344,10 +321,7 @@ describe("CdpBrowserProvider: WebMCP discovery and completeness", () => {
     trackBrowser(browser);
     const result = await new CdpBrowserProvider().discoverWebMcpTools(
       discoverWebMcpToolsInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
+        ...allowedPageSelection(browser),
       }),
     );
 
@@ -374,10 +348,7 @@ describe("CdpBrowserProvider: WebMCP replay inventory", () => {
     trackBrowser(browser);
     const result = await new CdpBrowserProvider().discoverWebMcpTools(
       discoverWebMcpToolsInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
+        ...allowedPageSelection(browser),
       }),
     );
 
@@ -399,10 +370,7 @@ describe("CdpBrowserProvider: WebMCP replay inventory", () => {
     trackBrowser(browser);
     const result = await new CdpBrowserProvider().discoverWebMcpTools(
       discoverWebMcpToolsInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
+        ...allowedPageSelection(browser),
       }),
     );
 
@@ -466,10 +434,7 @@ describe("CdpBrowserProvider WebMCP malformed replay completeness", () => {
       trackBrowser(browser);
       const provider = new CdpBrowserProvider();
       const input = {
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
+        ...allowedPageSelection(browser),
       };
       const inspection = await provider.inspectPage(
         inspectWebPageInputSchema.parse(input),
@@ -529,10 +494,7 @@ describe("CdpBrowserProvider WebMCP schema comparison", () => {
     trackBrowser(browser);
     const provider = new CdpBrowserProvider();
     const input = {
-      cdp_endpoint: browser.endpoint,
-      allowed_origins: [browser.allowedOrigin],
-      target_id: "allowed-page",
-      observation_ms: 0,
+      ...allowedPageSelection(browser),
     };
     const inspection = await provider.inspectPage(
       inspectWebPageInputSchema.parse(input),
@@ -601,10 +563,7 @@ describe("CdpBrowserProvider WebMCP schema comparison", () => {
     trackBrowser(browser);
     const result = await new CdpBrowserProvider().discoverWebMcpTools(
       discoverWebMcpToolsInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
+        ...allowedPageSelection(browser),
       }),
     );
 
@@ -637,10 +596,7 @@ describe("CdpBrowserProvider: frame scope and screenshots", () => {
     trackBrowser(browser);
     const result = await new CdpBrowserProvider().discoverWebMcpTools(
       discoverWebMcpToolsInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
+        ...allowedPageSelection(browser),
       }),
     );
 
@@ -714,10 +670,7 @@ describe("CdpBrowserProvider: complete passive inventories", () => {
     const browser = await startFakeCdpBrowser({ extraCollections: true });
     trackBrowser(browser);
     const request = inspectWebPageInputSchema.parse({
-      cdp_endpoint: browser.endpoint,
-      allowed_origins: [browser.allowedOrigin],
-      target_id: "allowed-page",
-      observation_ms: 0,
+      ...allowedPageSelection(browser),
       include_storage_keys: true,
     });
     const result = await new CdpBrowserProvider().inspectPage(request);
@@ -746,10 +699,7 @@ describe("CdpBrowserProvider: WebMCP registration owners", () => {
       trackBrowser(browser);
       const result = await new CdpBrowserProvider().discoverWebMcpTools(
         discoverWebMcpToolsInputSchema.parse({
-          cdp_endpoint: browser.endpoint,
-          allowed_origins: [browser.allowedOrigin],
-          target_id: "allowed-page",
-          observation_ms: 0,
+          ...allowedPageSelection(browser),
         }),
       );
       if (!result.ok) throw result.error;

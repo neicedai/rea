@@ -109,6 +109,14 @@ export const hopperLoaderArgsForTarget = (
   if (target.kind === "database") return ok([]);
   if (target.kind !== "executable")
     return err(new ProviderAdapterError("hopper", "resolve_analysis_profile"));
+  if (target.format === "nes")
+    return err(
+      new AnalysisCapabilityUnavailableError(
+        "hopper",
+        "resolve_analysis_profile",
+        "NES ROM analysis requires the Ghidra NROM adapter; REA's Hopper adapter has no NES import profile.",
+      ),
+    );
   const architecture = target.architecture;
   if (architecture === "mips")
     return err(
@@ -147,7 +155,7 @@ export const hopperLoaderArgsForTarget = (
 };
 
 const hopperArchitectureFlag = (
-  architecture: Exclude<BinaryArchitecture, "mips">,
+  architecture: Exclude<BinaryArchitecture, "mips" | "6502" | "65816">,
 ): string => {
   switch (architecture) {
     case "x86":

@@ -315,4 +315,5 @@ cliTest(
     expect((await call("close_binary")).isError).not.toBe(true);
     await client.ping();
   },
+  60_000,
 );

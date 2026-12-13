@@ -8,12 +8,95 @@ import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
+import { snesCartridgeFixture } from "../../../scripts/verify-package-snes-fixture.mjs";
+import { buildManagedPeFixture } from "../../../src/dotnet/ManagedPe.fixture.js";
+import { itWithCaptureCapability as captureTest } from "../process/processCaptureCapability.js";
 
 const execute = promisify(execFile);
 const MARKER = "REA_TEST_RESOLVED ";
 // Dependencies and composition modules used by one command family; startup
 // must not resolve them just to register the complete command catalog.
 const DEFERRED_IMPORTS = [
+  {
+    name: "process-cli",
+    path: "/dist/application/process/ProcessCli.js",
+  },
+  {
+    name: "terminal-renderer",
+    path: "/dist/process/capture/TerminalRenderer.js",
+  },
+  {
+    name: "adb-service",
+    path: "/dist/application/adb/AdbDeviceAnalysisService.js",
+  },
+  {
+    name: "adb-provider",
+    path: "/dist/adb/AdbProvider.js",
+  },
+  {
+    name: "managed-comparison",
+    path: "/dist/application/managed/ManagedMemberComparisonService.js",
+  },
+  {
+    name: "managed-reconstruction",
+    path: "/dist/application/managed/ManagedReconstructionService.js",
+  },
+  {
+    name: "managed-verification",
+    path: "/dist/application/managed/ManagedNativeVerificationService.js",
+  },
+  {
+    name: "managed-graph",
+    path: "/dist/application/managed/ManagedApplicationGraphService.js",
+  },
+  {
+    name: "native-tool-contracts",
+    path: "/dist/contracts/native/nativeToolContracts.js",
+  },
+  {
+    name: "output-schema-groups",
+    path: "/dist/contracts/toolOutputSchemaGroups.js",
+  },
+  {
+    name: "snes-cartridge",
+    path: "/dist/application/binaryDiagnostics/SnesCartridgeService.js",
+  },
+  {
+    name: "snes-disassembly",
+    path: "/dist/application/binaryDiagnostics/SnesCodeService.js",
+  },
+  {
+    name: "snes-discovery",
+    path: "/dist/application/binaryDiagnostics/SnesCodeDiscoveryService.js",
+  },
+  {
+    name: "nes-cartridge",
+    path: "/dist/application/binaryDiagnostics/NesCartridgeService.js",
+  },
+  {
+    name: "nes-mapper",
+    path: "/dist/application/binaryDiagnostics/NesMapperTraceService.js",
+  },
+  {
+    name: "nes-trace",
+    path: "/dist/application/binaryDiagnostics/NesCodeTraceService.js",
+  },
+  {
+    name: "nes-discovery",
+    path: "/dist/application/binaryDiagnostics/NesCodeDiscoveryService.js",
+  },
+  {
+    name: "pe-resources",
+    path: "/dist/application/binaryDiagnostics/PeResourcesService.js",
+  },
+  {
+    name: "binary-layout",
+    path: "/dist/application/binaryDiagnostics/BinaryLayoutService.js",
+  },
+  {
+    name: "recorded-crash",
+    path: "/dist/application/binaryDiagnostics/RecordedCrashService.js",
+  },
   {
     name: "direct-analysis",
     path: "/dist/application/DirectAnalysis.js",
@@ -189,6 +272,72 @@ describe("CLI startup imports", () => {
     await expect(
       resolvedPackages(["scripts/rea.mjs", "--help"]),
     ).resolves.toEqual(new Set());
+  });
+
+  it.each([
+    ["inspect-snes-cartridge", "snes-cartridge"],
+    ["disassemble-snes-code", "snes-disassembly"],
+    ["discover-snes-code", "snes-discovery"],
+  ])(
+    "loads only the selected SFC pipeline for %s",
+    async (command, service) => {
+      const workspace = await createTestTempDirectory("rea-startup-snes-");
+      const path = join(workspace, "source.smc");
+      await writeFile(path, snesCartridgeFixture("code-headered"));
+      await expect(
+        resolvedPackages([
+          "scripts/rea.mjs",
+          command,
+          JSON.stringify({ path }),
+          "--json",
+        ]),
+      ).resolves.toEqual(
+        new Set(
+          // Disassembly and discovery share cartridge source admission.
+          service === "snes-cartridge"
+            ? [service]
+            : ["snes-cartridge", service],
+        ),
+      );
+    },
+  );
+
+  captureTest(
+    "loads process execution only for the selected process command",
+    async () => {
+      const workspace = await createTestTempDirectory("rea-startup-process-");
+      const path = join(workspace, "scenario.json");
+      await writeFile(
+        path,
+        JSON.stringify({
+          executable: process.execPath,
+          arguments: ["-e", "process.stdout.write('startup-capture')"],
+        }),
+      );
+      await expect(
+        resolvedPackages([
+          "scripts/rea.mjs",
+          "capture-process",
+          path,
+          "--json",
+        ]),
+      ).resolves.toEqual(new Set(["process-cli", "terminal-renderer"]));
+    },
+  );
+
+  it("loads only managed comparison for the selected managed command", async () => {
+    const workspace = await createTestTempDirectory("rea-startup-managed-");
+    const path = join(workspace, "fixture.dll");
+    await writeFile(path, buildManagedPeFixture());
+    await expect(
+      resolvedPackages([
+        "scripts/rea.mjs",
+        "compare-managed-members",
+        path,
+        path,
+        "--json",
+      ]),
+    ).resolves.toEqual(new Set(["managed-comparison"]));
   });
 
   it("does not load native provider composition for JavaScript application analysis", async () => {

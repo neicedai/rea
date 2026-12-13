@@ -43,6 +43,8 @@ const subjectSchema = z.object({
     "pe",
     "dos-mz",
     "dos-com",
+    "nes",
+    "snes",
     "zip",
     "ipa",
     "apk",

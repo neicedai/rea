@@ -57,7 +57,9 @@ if (mode === "interactive") {
     if (message !== "ready") return;
     process.stdout.write("tree-ready\n");
     child.disconnect();
-    setTimeout(() => process.exit(0), 2_000);
+    // Keep the known-ready tree alive for several native identity and process
+    // snapshots; cleanup still has to release both descendants after root exit.
+    setTimeout(() => process.exit(0), 10_000);
   });
 } else if (mode === "crash") {
   process.stderr.write("intentional-crash\n");
@@ -69,13 +71,17 @@ if (mode === "interactive") {
   process.stdout.write("ready\n");
   setInterval(() => undefined, 1_000);
 } else if (mode === "detached-cleanup") {
+  const ownedRunId = process.env.REA_PROCESS_RUN_ID;
+  if (!ownedRunId)
+    throw new Error("detached fixture requires a capture run token");
+  const unownedRunId = `${ownedRunId}:unowned-neighbor`;
   const owned = spawn(process.execPath, [process.argv[1], "detached-child"], {
     detached: true,
     stdio: "ignore",
   });
   const unowned = spawn(process.execPath, [process.argv[1], "detached-child"], {
     detached: true,
-    env: { ...process.env, REA_PROCESS_RUN_ID: "unowned-neighbor" },
+    env: { ...process.env, REA_PROCESS_RUN_ID: unownedRunId },
     stdio: "ignore",
   });
   if (owned.pid === undefined || unowned.pid === undefined)
@@ -84,7 +90,12 @@ if (mode === "interactive") {
   unowned.unref();
   await writeFile(
     process.argv[3],
-    JSON.stringify({ ownedPid: owned.pid, unownedPid: unowned.pid }),
+    JSON.stringify({
+      ownedPid: owned.pid,
+      unownedPid: unowned.pid,
+      ownedRunId,
+      unownedRunId,
+    }),
   );
   await new Promise((resolve) => setTimeout(resolve, 100));
   process.stdout.write("detached-ready\n");

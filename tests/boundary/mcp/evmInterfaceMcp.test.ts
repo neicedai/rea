@@ -1,11 +1,12 @@
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
+
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { EvmInterfaceService } from "../../../src/application/evm/EvmInterfaceService.js";
 import { toolContract } from "../../../src/contracts/toolContracts.js";
 import { parseEvidence } from "../../../src/domain/evidence.js";
 import { ok } from "../../../src/domain/result.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import {
   evmInterfaceFixture,
@@ -20,20 +21,12 @@ it("advertises exact valid schemas and records inline EVM interface evidence wit
   const session = createTestBinarySession(() => {
     throw new Error("deep provider must not start");
   });
-  const server = createServer(
-    { kind: "session", session },
-    { evmInterface: service },
-  );
-  const client = new Client({ name: "evm-interface-contract", version: "1" });
-  onTestFinished(async () => {
-    await client.close();
-    await server.close();
-    await session.close();
+  const { client } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "evm-interface-contract", version: "1" },
+    serverOptions: { evmInterface: service },
   });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+
   const advertised = (await client.listTools()).tools.find(
     (tool) => tool.name === "inspect_evm_interface",
   );

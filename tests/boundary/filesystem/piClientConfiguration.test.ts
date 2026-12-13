@@ -1,3 +1,7 @@
+import {
+  expectClientConfigured,
+  expectClientUnchanged,
+} from "../../support/clientConfiguration.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -138,9 +142,7 @@ describe("Pi registration semantics", () => {
   "disabledServers": ["rea", "other"]
 }\n`;
     await writeFile(client.configPath, original);
-    expect(
-      await configureClientConfiguration(client, {}, NPX_REGISTRATION_COMMAND),
-    ).toMatchObject({ status: "configured" });
+    await expectClientConfigured(client, {}, NPX_REGISTRATION_COMMAND);
     expect(await readFile(`${client.configPath}.rea.backup`, "utf8")).toBe(
       original,
     );
@@ -158,9 +160,7 @@ describe("Pi registration semantics", () => {
       enabledServers: ["other"],
       disabledServers: ["rea", "other"],
     });
-    expect(
-      await configureClientConfiguration(client, {}, NPX_REGISTRATION_COMMAND),
-    ).toEqual({ status: "unchanged" });
+    await expectClientUnchanged(client, {}, NPX_REGISTRATION_COMMAND);
     expect(await readFile(client.configPath, "utf8")).toBe(configured);
     expect(
       (
@@ -282,9 +282,7 @@ describe("Pi strict JSON parsing", () => {
     expect(
       await inspectClientConfiguration(client, {}, NPX_REGISTRATION_COMMAND),
     ).toEqual({ status: "create" });
-    expect(
-      await configureClientConfiguration(client, {}, NPX_REGISTRATION_COMMAND),
-    ).toMatchObject({ status: "configured" });
+    await expectClientConfigured(client, {}, NPX_REGISTRATION_COMMAND);
     const created = await readFile(client.configPath, "utf8");
     expect(() => JSON.parse(created)).not.toThrow();
     expect(JSON.parse(created)).toEqual({
@@ -299,9 +297,7 @@ describe("Pi strict JSON parsing", () => {
     await expect(
       readFile(`${client.configPath}.rea.backup`),
     ).rejects.toMatchObject({ code: "ENOENT" });
-    expect(
-      await configureClientConfiguration(client, {}, NPX_REGISTRATION_COMMAND),
-    ).toEqual({ status: "unchanged" });
+    await expectClientUnchanged(client, {}, NPX_REGISTRATION_COMMAND);
     expect(await readFile(client.configPath, "utf8")).toBe(created);
     expect(
       (

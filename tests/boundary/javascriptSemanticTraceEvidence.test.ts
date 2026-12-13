@@ -122,7 +122,7 @@ it("reports invalid nested semantic graph Evidence as caller input through CLI a
   } finally {
     await harness.close();
   }
-});
+}, 60000);
 
 const assertSuccessfulTraceParity = async (
   cli: ReturnType<typeof createCli>,

@@ -1,3 +1,4 @@
+import { expectClientUnchanged } from "../../support/clientConfiguration.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
@@ -97,9 +98,7 @@ describe("OMP disabledServers denylist", () => {
       },
       disabledServers: ["other"],
     });
-    expect(await configureClientConfiguration(client, {}, command)).toEqual({
-      status: "unchanged",
-    });
+    await expectClientUnchanged(client, {}, command);
     expect((await systemUninstallHost(home).removeClient(client)).status).toBe(
       "removed",
     );

@@ -1,13 +1,14 @@
+import { createApplicationMcpHarness } from "../fixtures/applicationMcpHarness.js";
 import { parseMcpToolError } from "../fixtures/mcpToolError.js";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, onTestFinished } from "vitest";
+import { expect } from "vitest";
 
 import { createAndroidAnalysisProvider } from "../../src/composition/android.js";
 import { createFirmwareAnalysisProvider } from "../../src/composition/firmware.js";
 import { createJavaScriptRecoveryProvider } from "../../src/composition/javascriptRecovery.js";
-import { createServer } from "../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../fixtures/binarySession.js";
 import { writeOrderedZip } from "../fixtures/artifactEntryOrder.js";
 import { createTestTempDirectory } from "../fixtures/temporaryDirectory.js";
@@ -17,24 +18,16 @@ const connect = async (environment: NodeJS.ProcessEnv) => {
   const session = createTestBinarySession(() => {
     throw new Error("Target-free analysis must not acquire a deep provider");
   });
-  const server = createServer(
-    { kind: "session", session },
-    {
+  const { client } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "composition-parity", version: "1" },
+    serverOptions: {
       androidAnalysis: createAndroidAnalysisProvider(environment),
       firmwareAnalysis: createFirmwareAnalysisProvider(environment),
       javascriptRecovery: createJavaScriptRecoveryProvider(environment),
     },
-  );
-  const client = new Client({ name: "composition-parity", version: "1" });
-  onTestFinished(async () => {
-    await client.close();
-    await server.close();
-    await session.close();
   });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+
   return client;
 };
 

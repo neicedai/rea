@@ -12,6 +12,8 @@ export class ArtifactOperationError extends AnalysisError {
       | "inventory_artifact"
       | "inspect_artifact"
       | "inspect_pe_resources"
+      | "inspect_nes_cartridge"
+      | "inspect_snes_cartridge"
       | "extract_artifact"
       | "decode_interface_builder"
       | "inspect_asset_catalog"

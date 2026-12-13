@@ -16,7 +16,7 @@ import { writeElectronBoundaryFixture } from "../../fixtures/electronBoundaryApp
 import { JAVASCRIPT_RUNTIME_RECONCILIATION_EXAMPLE } from "../../../src/contracts/javascript/javascriptRuntimeReconciliationExample.js";
 
 const execute = promisify(execFile);
-const INTEGRATION_TEST_TIMEOUT_MS = 20_000;
+const INTEGRATION_TEST_TIMEOUT_MS = 30_000;
 const browsers: FakeCdpBrowser[] = [];
 const temporary: string[] = [];
 

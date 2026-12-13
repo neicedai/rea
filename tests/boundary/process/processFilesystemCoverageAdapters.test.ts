@@ -1,16 +1,17 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { expect, it, onTestFinished } from "vitest";
+
+import { expect, it } from "vitest";
 import { parseEvidence } from "../../../src/domain/evidence.js";
 import { compareProcessCaptures } from "../../../src/domain/process/processComparison.js";
 import { parseProcessCapture } from "../../../src/domain/process/processCaptureParsing.js";
 import { parseProcessScenario } from "../../../src/domain/process/processScenario.js";
 import { FINALIZED_PROCESS_CAPTURE_EXAMPLE } from "../../../src/domain/process/processCaptureExample.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import {
@@ -40,17 +41,11 @@ const captureViaMcp = async (scenario: Record<string, unknown>) => {
   const session = createTestBinarySession(() => {
     throw new Error("Process capture must not launch a binary provider");
   });
-  const server = createServer({ kind: "session", session });
-  const client = new Client({ name: "filesystem-coverage", version: "1" });
-  onTestFinished(async () => {
-    await client.close();
-    await server.close();
-    await session.close();
+  const { client } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "filesystem-coverage", version: "1" },
   });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+
   const result = await client.callTool({
     name: "capture_process_scenario",
     arguments: scenario,
@@ -123,7 +118,6 @@ itWithCaptureCapability.each(["cli", "mcp"] as const)(
       capture.truncation_details.raw_terminal.observed_bytes,
     );
   },
-  20_000,
 );
 
 itWithCaptureCapability.each(["cli", "mcp"] as const)(
@@ -181,7 +175,7 @@ itWithCaptureCapability.each(["cli", "mcp"] as const)(
       );
     }
   },
-  20_000,
+  45_000,
 );
 
 itWithCaptureCapability.each(["cli", "mcp"] as const)(
@@ -220,7 +214,6 @@ itWithCaptureCapability.each(["cli", "mcp"] as const)(
         ?.effects.find(({ path }) => path === "root_0:z.txt")?.status,
     ).toBe("unknown");
   },
-  20_000,
 );
 
 itWithCaptureCapability.each(["cli", "mcp"] as const)(
@@ -270,7 +263,6 @@ itWithCaptureCapability.each(["cli", "mcp"] as const)(
     ).toBe(false);
     expect(compareProcessCaptures(capture, capture).filesystem).toBe("unknown");
   },
-  20_000,
 );
 
 it.skipIf(CAPTURE_SKIP_REASON || process.platform === "win32")(
@@ -314,5 +306,4 @@ it.skipIf(CAPTURE_SKIP_REASON || process.platform === "win32")(
     });
     expect(compareProcessCaptures(capture, capture).filesystem).toBe("unknown");
   },
-  20_000,
 );

@@ -53,7 +53,7 @@ export const parseDevelopmentTestRequest = (mode, arguments_) => {
 // runtime or typecheck prerequisites. Add a consumer here when it reads one.
 const artifactConsumers = {
   "artifacts:mcp-catalog": [
-    "tests/boundary/mcp/contractPresentation.test.ts",
+    "tests/acceptance/tools/contractPresentation.test.ts",
     "tests/boundary/mcp/toolSchemaValidity.test.ts",
   ],
   "artifacts:product-catalog": ["tests/boundary/cli/productCatalog.test.ts"],

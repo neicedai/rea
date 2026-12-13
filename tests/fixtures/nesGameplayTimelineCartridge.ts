@@ -1,0 +1,133 @@
+import { nesGameplayCartridge } from "./nesGameplayCartridge.js";
+
+/** Three literal polls precede every branch; updates are caller inputs, not captured play. */
+export function nesGameplayTimelineCartridge(
+  kind: "timeline" | "overwrite-middle" = "timeline",
+) {
+  const fixture = nesGameplayCartridge(),
+    replacement = kind === "overwrite-middle" ? [0xa9, 1, 0x85, 0x21] : [];
+  fixture.bytes.fill(
+    0x02,
+    fixture.fileOffset(0x8000),
+    fixture.fileOffset(0x8080),
+  );
+  fixture.bytes.set(
+    [
+      0xa9,
+      0,
+      0x85,
+      0x10,
+      0xad,
+      0x16,
+      0x40,
+      0x29,
+      1,
+      0x85,
+      0x20, // P.
+      0xad,
+      0x16,
+      0x40,
+      0x29,
+      1,
+      0x85,
+      0x21, // C.
+      0xad,
+      0x16,
+      0x40,
+      0x29,
+      1,
+      0x85,
+      0x22, // N.
+      ...replacement,
+      0xa5,
+      0x21,
+      0x45,
+      0x20,
+      0x25,
+      0x21,
+      0x85,
+      0x23, // (C xor P) & C.
+      0xa5,
+      0x22,
+      0x45,
+      0x21,
+      0x25,
+      0x21,
+      0x85,
+      0x24, // (N xor C) & C.
+      0xa5,
+      0x23,
+      0xf0,
+      2,
+      0xe6,
+      0x10,
+      0xa5,
+      0x24,
+      0xf0,
+      2,
+      0xe6,
+      0x10,
+      0xa5,
+      0x10,
+      0xc9,
+      2,
+      0xd0,
+      4,
+      0xa9,
+      1,
+      0x85,
+      0x11,
+      0x02,
+    ],
+    fixture.fileOffset(0x8000),
+  );
+  return {
+    bytes: fixture.bytes,
+    fileOffset: fixture.fileOffset,
+    request: {
+      initial: fixture.initial,
+      entry: 0x8000,
+      initial_controllers: {
+        model: "standard-controllers" as const,
+        buttons: [0, null],
+        strobe: true,
+        ports: [{}, {}],
+        dma_reads: "absent" as const,
+        oam_dma_pending: { status: "none" as const },
+        next_event_index: 1000,
+      },
+      controller_updates: [
+        {
+          before_instruction_index: 5,
+          expected_address: 0x800b,
+          port: 1 as const,
+          buttons: 1,
+        },
+        {
+          before_instruction_index: 8,
+          expected_address: 0x8012,
+          port: 1 as const,
+          buttons: 0,
+        },
+      ],
+      max_instructions: 64,
+    },
+    addresses: {
+      initial_counter: 0x8002,
+      samples: [0x8004, 0x800b, 0x8012] as const,
+      sample_stores: [0x8009, 0x8010, 0x8017] as const,
+      overwrite: kind === "overwrite-middle" ? 0x801b : null,
+      press_result: 0x801f + replacement.length,
+      release_result: 0x8027 + replacement.length,
+      press_read: 0x8029 + replacement.length,
+      press_guard: 0x802b + replacement.length,
+      press_update: 0x802d + replacement.length,
+      release_read: 0x802f + replacement.length,
+      release_guard: 0x8031 + replacement.length,
+      release_update: 0x8033 + replacement.length,
+      threshold_read: 0x8035 + replacement.length,
+      threshold: 0x8039 + replacement.length,
+      candidate_write: 0x803d + replacement.length,
+    },
+  };
+}

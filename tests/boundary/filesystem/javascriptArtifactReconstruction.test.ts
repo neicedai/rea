@@ -241,7 +241,7 @@ it("retains every repeated content observation and containment path", async () =
     truncated: false,
     omitted_count: 0,
   });
-}, 15_000);
+});
 
 it("rejects traversal from a production reader seam and malformed ASAR containers", async () => {
   const root = await fixtureDirectory();

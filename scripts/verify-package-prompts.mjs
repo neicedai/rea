@@ -51,7 +51,16 @@ export const verifyPromptCompletion = async (client, options, targetOpen) => {
     },
   ];
   for (const request of requests) {
-    const result = await client.complete(request, options);
+    const started = performance.now();
+    let result;
+    try {
+      result = await client.complete(request, options);
+    } catch (cause) {
+      throw new Error(
+        `Packaged prompt completion failed: argument=${request.argument.name}, target_open=${targetOpen}, elapsed_ms=${Math.round(performance.now() - started)}`,
+        { cause },
+      );
+    }
     if (
       JSON.stringify(result.completion.values) !== JSON.stringify(expected) ||
       result.completion.total !== expected.length ||

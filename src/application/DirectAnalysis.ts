@@ -1,3 +1,4 @@
+import type { NesPrgView } from "../domain/nesPrgViews.js";
 import type { ExecutableFormatHint } from "../domain/dosCom.js";
 import type { JsonValue } from "../domain/jsonValue.js";
 import type { DirectAnalysisDependencies } from "./DirectAnalysisDependencies.js";
@@ -91,6 +92,7 @@ export const runDirectAnalysis = async (
     readonly signal?: AbortSignal;
     readonly providerId?: AnalysisProviderSelector;
     readonly formatHint?: ExecutableFormatHint;
+    readonly nesPrgViews?: readonly NesPrgView[];
   } = {},
 ): Promise<JsonValue> =>
   withProcessCancellation(options.signal, (signal) =>
@@ -98,6 +100,9 @@ export const runDirectAnalysis = async (
       logger: options.logger ?? silentLogger,
       snapshotPath: options.snapshotPath,
       signal,
+      ...(options.nesPrgViews === undefined
+        ? {}
+        : { nesPrgViews: options.nesPrgViews }),
       ...(options.formatHint === undefined
         ? {}
         : { formatHint: options.formatHint }),
@@ -187,6 +192,7 @@ const runAnalysis = async (
     readonly signal: AbortSignal;
     readonly providerId?: AnalysisProviderSelector;
     readonly formatHint?: ExecutableFormatHint;
+    readonly nesPrgViews?: readonly NesPrgView[];
   },
 ): Promise<JsonValue> => {
   const { logger, signal, snapshotPath } = options;
@@ -200,6 +206,9 @@ const runAnalysis = async (
         path,
         snapshotPath,
         signal,
+        ...(options.nesPrgViews === undefined
+          ? {}
+          : { nesPrgViews: options.nesPrgViews }),
         ...(options.formatHint === undefined
           ? {}
           : { formatHint: options.formatHint }),
@@ -211,9 +220,6 @@ const runAnalysis = async (
         const preview = await session.previewTarget(prepared.value.target, {
           signal,
           snapshot,
-          ...(options.formatHint === undefined
-            ? {}
-            : { formatHint: options.formatHint }),
           ...(options.providerId === undefined
             ? {}
             : { providerId: options.providerId }),
@@ -243,6 +249,9 @@ const runAnalysis = async (
       }
       const openOptions = {
         signal,
+        ...(options.nesPrgViews === undefined
+          ? {}
+          : { nesPrgViews: options.nesPrgViews }),
         ...(options.formatHint === undefined
           ? {}
           : { formatHint: options.formatHint }),
@@ -440,6 +449,7 @@ const withProcessCancellation = async <Value>(
 const prepareSnapshot = async (options: {
   readonly path: string;
   readonly formatHint?: ExecutableFormatHint;
+  readonly nesPrgViews?: readonly NesPrgView[];
   readonly snapshotPath: string | undefined;
   readonly signal: AbortSignal;
 }): Promise<
@@ -455,6 +465,9 @@ const prepareSnapshot = async (options: {
   if (!loaded.ok) return loaded;
   const target = await parseBinaryTarget(path, {
     signal: options.signal,
+    ...(options.nesPrgViews === undefined
+      ? {}
+      : { nesPrgViews: options.nesPrgViews }),
     ...(options.formatHint === undefined
       ? {}
       : { formatHint: options.formatHint }),

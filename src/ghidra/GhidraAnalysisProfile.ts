@@ -18,6 +18,10 @@ import {
   ghidraMipsUnsupportedReason,
 } from "./GhidraMipsProfile.js";
 import {
+  ghidraNesProfileParameters,
+  ghidraNesUnsupportedReason,
+} from "./GhidraNesProfile.js";
+import {
   NATIVE_AOT_MAX_REPORT_BYTES,
   NATIVE_AOT_MAX_SOURCE_BYTES,
   NATIVE_AOT_MAX_WORKING_MEMORY_BYTES,
@@ -42,13 +46,17 @@ export const resolveGhidraAnalysisProfile = (
       err(new ProviderAdapterError(identity.id, "resolve_analysis_profile")),
     );
   const mipsReason = ghidraMipsUnsupportedReason(target);
-  if (mipsReason !== null)
+  const unsupportedReason =
+    target.format === "nes" && installation.platform === "win32"
+      ? "Windows Ghidra P0 accepts PE targets only."
+      : (ghidraNesUnsupportedReason(target) ?? mipsReason);
+  if (unsupportedReason !== null)
     return Promise.resolve(
       err(
         new AnalysisUnsupportedTargetError(
           "resolve_analysis_profile",
           target.path,
-          mipsReason,
+          unsupportedReason,
         ),
       ),
     );
@@ -56,14 +64,16 @@ export const resolveGhidraAnalysisProfile = (
   const dosMz = target.format === "dos-mz";
   const dosCom = target.format === "dos-com";
   const dos = dosMz || dosCom;
-  // DOS imports already force an admitted loader, language, and context.
-  if (dos && languageOverride !== undefined)
+  // Format-specific imports force an admitted loader, language, and context.
+  if ((dos || target.format === "nes") && languageOverride !== undefined)
     return Promise.resolve(
       err(
         new AnalysisUnsupportedTargetError(
           "resolve_analysis_profile",
           target.path,
-          "REA_GHIDRA_LANGUAGE_ID cannot override the admitted DOS real-mode import.",
+          target.format === "nes"
+            ? "REA_GHIDRA_LANGUAGE_ID cannot override the admitted NES mapper import."
+            : "REA_GHIDRA_LANGUAGE_ID cannot override the admitted DOS real-mode import.",
         ),
       ),
     );
@@ -151,6 +161,7 @@ export const resolveGhidraAnalysisProfile = (
           : {}),
         analyzer_preset: "ghidra-default",
         ...ghidraMipsProfileParameters(target),
+        ...ghidraNesProfileParameters(target),
       }),
     }),
   );

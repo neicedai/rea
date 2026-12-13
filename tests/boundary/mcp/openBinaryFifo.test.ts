@@ -1,12 +1,12 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { expect, it } from "vitest";
 
 import { ArtifactProvider } from "../../../src/artifacts/ArtifactProvider.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { readWithoutFifoWriter } from "../../fixtures/fifoInput.js";
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
@@ -19,14 +19,12 @@ it.skipIf(process.platform === "win32")(
     const fifoPath = join(root, "input.bin");
     await promisify(execFile)("mkfifo", [fifoPath]);
     const session = createTestBinarySession(new ArtifactProvider(process.env));
-    const server = createServer({ kind: "session", session });
-    const client = new Client({ name: "fifo-target-test", version: "1" });
-    const [clientTransport, serverTransport] =
-      InMemoryTransport.createLinkedPair();
+    const { client, close: closeMcp } = await createApplicationMcpHarness({
+      session,
+      identity: { name: "fifo-target-test", version: "1" },
+    });
 
     try {
-      await server.connect(serverTransport);
-      await client.connect(clientTransport);
       const outcome = await readWithoutFifoWriter(fifoPath, () =>
         client.callTool({ name: "open_binary", arguments: { path: fifoPath } }),
       );
@@ -41,11 +39,7 @@ it.skipIf(process.platform === "win32")(
         },
       });
     } finally {
-      await Promise.allSettled([
-        client.close(),
-        server.close(),
-        session.close(),
-      ]);
+      await closeMcp();
     }
   },
 );

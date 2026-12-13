@@ -1,3 +1,6 @@
+import type { NesRomMetadata } from "./nes.js";
+import type { NesPrgView } from "./nesPrgViews.js";
+
 /** Provider-neutral CPU families detected from supported executable headers. */
 export const BINARY_ARCHITECTURES = [
   "x86",
@@ -5,6 +8,8 @@ export const BINARY_ARCHITECTURES = [
   "arm",
   "arm64",
   "mips",
+  "6502",
+  "65816",
 ] as const;
 export type BinaryArchitecture = (typeof BINARY_ARCHITECTURES)[number];
 
@@ -52,10 +57,10 @@ type NonExecutableMetadata = {
 
 type ExecutableTarget = BinaryTargetIdentity & {
   readonly kind: "executable";
-  readonly architecture: Exclude<BinaryArchitecture, "mips">;
+  readonly architecture: Exclude<BinaryArchitecture, "mips" | "6502" | "65816">;
   readonly availableArchitectures: readonly Exclude<
     BinaryArchitecture,
-    "mips"
+    "mips" | "6502" | "65816"
   >[];
 };
 
@@ -64,6 +69,17 @@ type ExecutableTarget = BinaryTargetIdentity & {
  * Each variant carries only metadata established for that exact file kind.
  */
 export type BinaryTarget =
+  | (BinaryTargetIdentity & {
+      readonly kind: "executable";
+      readonly format: "nes";
+      readonly architecture: "6502";
+      readonly availableArchitectures: readonly "6502"[];
+      readonly nes: NesRomMetadata;
+      /** Caller-selected complete mapper states, separate from ROM declarations. */
+      readonly nesPrgViews?: readonly NesPrgView[];
+      readonly executableRole?: never;
+      readonly managed?: never;
+    })
   | (BinaryTargetIdentity & {
       readonly kind: "executable";
       readonly format: "elf";

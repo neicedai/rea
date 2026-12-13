@@ -1,8 +1,9 @@
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
-import { expect, it as test, onTestFinished } from "vitest";
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
+
+import { expect, it as test } from "vitest";
 import { FIRMWARE_TOOL_CONTRACTS } from "../../../src/contracts/firmware/firmwareToolContracts.js";
 import { parseEvidence } from "../../../src/domain/evidence.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import {
   firmwareFixture,
@@ -16,22 +17,14 @@ it("executes named firmware contracts with inline Evidence and no native binary 
   const session = createTestBinarySession(() => {
     throw new Error("Firmware inspection must not acquire a native provider");
   });
-  const server = createServer(
-    { kind: "session", session },
-    {
+  const { client } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "firmware-regression", version: "1" },
+    serverOptions: {
       firmwareAnalysis: fixture.provider,
     },
-  );
-  const client = new Client({ name: "firmware-regression", version: "1" });
-  onTestFinished(async () => {
-    await client.close();
-    await server.close();
-    await session.close();
   });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+
   const advertised = await client.listTools();
   for (const contract of FIRMWARE_TOOL_CONTRACTS) {
     expect(

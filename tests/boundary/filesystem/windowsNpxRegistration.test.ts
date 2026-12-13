@@ -1,3 +1,7 @@
+import {
+  expectClientConfigured,
+  expectClientUnchanged,
+} from "../../support/clientConfiguration.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +12,7 @@ import {
 } from "@modelcontextprotocol/client/stdio";
 import { expect, it } from "vitest";
 import { z } from "zod";
-import { configureClientConfiguration } from "../../../src/application/SetupClientConfiguration.js";
+
 import { readClientRegistrationStatuses } from "../../../src/application/ClientRegistrationStatus.js";
 import { setupRegistrationCommand } from "../../../src/application/SetupHost.js";
 import { systemUninstallHost } from "../../../src/application/Uninstall.js";
@@ -57,9 +61,7 @@ it.each([
     );
     const client = { name: "claude_code", configPath, format: "json" } as const;
     const command = setupRegistrationCommand("win32", true);
-    expect(
-      await configureClientConfiguration(client, {}, command),
-    ).toMatchObject({ status: "configured" });
+    await expectClientConfigured(client, {}, command);
     expect(
       await readClientRegistrationStatuses(home, undefined, {
         platform: "win32",
@@ -68,9 +70,7 @@ it.each([
     ).toContainEqual(
       expect.objectContaining({ client: "claude_code", state: "aligned" }),
     );
-    expect(await configureClientConfiguration(client, {}, command)).toEqual({
-      status: "unchanged",
-    });
+    await expectClientUnchanged(client, {}, command);
     expect(await readFile(`${configPath}.rea.backup`, "utf8")).toBe(original);
     expect(await systemUninstallHost(home).removeClient(client)).toMatchObject({
       status: "removed",
@@ -92,9 +92,7 @@ it("keeps the Windows launcher aligned through Codex TOML setup and removal", as
   await writeFile(configPath, original);
   const client = { name: "codex", configPath, format: "toml" } as const;
   const command = setupRegistrationCommand("win32", true);
-  expect(await configureClientConfiguration(client, {}, command)).toMatchObject(
-    { status: "configured" },
-  );
+  await expectClientConfigured(client, {}, command);
   expect(
     await readClientRegistrationStatuses(home, undefined, {
       platform: "win32",
@@ -103,9 +101,7 @@ it("keeps the Windows launcher aligned through Codex TOML setup and removal", as
   ).toContainEqual(
     expect.objectContaining({ client: "codex", state: "aligned" }),
   );
-  expect(await configureClientConfiguration(client, {}, command)).toEqual({
-    status: "unchanged",
-  });
+  await expectClientUnchanged(client, {}, command);
   expect(await readFile(`${configPath}.rea.backup`, "utf8")).toBe(original);
   expect(await systemUninstallHost(home).removeClient(client)).toMatchObject({
     status: "removed",
@@ -152,9 +148,7 @@ it.skipIf(process.platform !== "win32")(
       format: "json",
     } as const;
     // The default writer and npm-run setup must produce the same native launcher.
-    expect(await configureClientConfiguration(setupClient)).toMatchObject({
-      status: "configured",
-    });
+    await expectClientConfigured(setupClient);
     const decoded: unknown = JSON.parse(await readFile(configPath, "utf8"));
     const registration = configurationSchema.parse(decoded).mcpServers.rea;
     expect([registration.command, ...registration.args]).toEqual(

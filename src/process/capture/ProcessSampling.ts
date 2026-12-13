@@ -4,17 +4,17 @@ import type {
   ProcessSample,
   RecordProcessCaptureEvent,
 } from "../../domain/process/processCapture.js";
-import { execFileOutput } from "../ExecFileOutput.js";
 import { readProcessRunId } from "../ProcessOwnership.js";
+import {
+  readPosixProcessIdentity,
+  samplePosixProcessTree,
+  type PosixProcessIdentity,
+} from "./PosixProcessSampling.js";
 const PROC_READ_CONCURRENCY = 64;
 
-interface ProcessRow {
-  readonly pid: number;
-  readonly parent_pid: number;
-  readonly process_group_id: number | null;
-  readonly session_id: number | null;
+interface ProcessRow extends PosixProcessIdentity {
   readonly command: string;
-  readonly startTime: string | undefined;
+  readonly startTime?: string | undefined;
 }
 
 interface ProcessNode extends ProcessRow {
@@ -264,7 +264,8 @@ const sampleLinux = async (
   const rootStat = await readProcessStat(rootPid, signal);
   if (rootStat === undefined) return [];
   const rootChildren = await readLinuxChildren(rootPid, signal);
-  if (rootChildren === undefined) return samplePs(context);
+  if (rootChildren === undefined)
+    return samplePosixProcessTree(rootPid, limit, signal);
 
   const rows: ProcessRow[] = [];
   const visited = new Set<number>([rootPid]);
@@ -306,43 +307,13 @@ const sampleLinux = async (
   return rows;
 };
 
-const readPsRows = async (
-  signal: AbortSignal,
-): Promise<readonly ProcessRow[]> => {
-  const { stdout } = await execFileOutput(
-    "ps",
-    ["-axo", "pid=,ppid=,pgid=,sess=,command="],
-    { signal },
-  );
-  return stdout
-    .split("\n")
-    .map((line) => /\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(.*)/u.exec(line))
-    .filter((match): match is RegExpExecArray => match !== null)
-    .map((match) => ({
-      pid: Number(match[1]),
-      parent_pid: Number(match[2]),
-      process_group_id: Number(match[3]),
-      session_id: Number(match[4]) || null,
-      command: match[5] ?? "",
-      startTime: undefined,
-    }))
-    .filter(
-      (row) =>
-        Number.isSafeInteger(row.pid) &&
-        row.pid > 0 &&
-        Number.isSafeInteger(row.parent_pid) &&
-        row.parent_pid >= 0,
-    )
-    .sort((left, right) => left.pid - right.pid);
-};
-
 const readRootIdentity = async (
   rootPid: number,
   signal: AbortSignal,
-): Promise<ProcessRow | undefined> =>
+): Promise<ProcessIdentitySnapshot | undefined> =>
   process.platform === "linux"
     ? readProcessStat(rootPid, signal)
-    : (await readPsRows(signal)).find(({ pid }) => pid === rootPid);
+    : await readPosixProcessIdentity(rootPid, signal);
 
 const inspectInitializedPtyRoot = async (
   rootPid: number,
@@ -350,6 +321,7 @@ const inspectInitializedPtyRoot = async (
   signal: AbortSignal,
 ): Promise<{ readonly startTime: string | undefined } | undefined> => {
   const before = await readRootIdentity(rootPid, signal);
+  signal.throwIfAborted();
   if (
     before === undefined ||
     before.process_group_id !== rootPid ||
@@ -358,13 +330,16 @@ const inspectInitializedPtyRoot = async (
     return undefined;
   let observedRunId: string | undefined;
   try {
-    observedRunId = await readProcessRunId(rootPid);
+    observedRunId = await readProcessRunId(rootPid, undefined, signal);
   } catch (cause: unknown) {
+    signal.throwIfAborted();
     // Unreadable run identity means the root cannot be attributed.
     void cause;
     return undefined;
   }
+  signal.throwIfAborted();
   const after = await readRootIdentity(rootPid, signal);
+  signal.throwIfAborted();
   if (
     after === undefined ||
     !isInitializedPtyRoot({
@@ -379,54 +354,19 @@ const inspectInitializedPtyRoot = async (
   return { startTime: after.startTime };
 };
 
-const samplePs = async (
-  context: SampleProcessContext,
-): Promise<readonly ProcessRow[]> => {
-  const { rootPid, limit, signal } = context;
-  if (limit <= 0) return [];
-
-  const rows = await readPsRows(signal);
-  const rowByPid = new Map(rows.map((row) => [row.pid, row]));
-  const childrenByParent = new Map<number, ProcessRow[]>();
-  for (const row of rows) {
-    const siblings = childrenByParent.get(row.parent_pid) ?? [];
-    siblings.push(row);
-    childrenByParent.set(row.parent_pid, siblings);
-  }
-
-  const result: ProcessRow[] = [];
-  const visited = new Set<number>();
-  const queue: number[] = [rootPid];
-  let index = 0;
-
-  while (index < queue.length && result.length < limit) {
-    const pid = queue[index];
-    if (pid === undefined) break;
-    index += 1;
-    if (visited.has(pid)) continue;
-    visited.add(pid);
-
-    const row = rowByPid.get(pid);
-    if (row !== undefined) result.push(row);
-    if (result.length >= limit) break;
-
-    for (const child of childrenByParent.get(pid) ?? []) {
-      if (!visited.has(child.pid)) queue.push(child.pid);
-    }
-  }
-
-  return result;
-};
-
 const sampleProcesses = async (
   context: SampleProcessContext,
 ): Promise<readonly ProcessSample[]> => {
   if (process.platform === "win32" || context.limit <= 0) return [];
 
-  const rows =
+  const rows: readonly ProcessRow[] =
     process.platform === "linux"
       ? await sampleLinux(context)
-      : await samplePs(context);
+      : await samplePosixProcessTree(
+          context.rootPid,
+          context.limit,
+          context.signal,
+        );
 
   const { elapsedMs, identities } = context;
   const samples: ProcessSample[] = [];
@@ -456,6 +396,7 @@ export const startProcessSampler = (options: {
   readonly limit: number;
   readonly samples: ProcessSample[];
   readonly recordEvent?: RecordProcessCaptureEvent;
+  readonly signal?: AbortSignal;
 }): (() => Promise<{
   readonly partial: boolean;
   readonly coverage: ProcessSamplingCoverage;
@@ -465,7 +406,7 @@ export const startProcessSampler = (options: {
   const lastObservations = new Map<number, string>();
   let pending: Promise<void> | undefined;
   let stopped = false;
-  let abortCurrent: (() => void) | undefined;
+  let abortCurrent: ((reason?: unknown) => void) | undefined;
   let partial = false;
   let limitReached = false;
   let samplingFailures = 0;
@@ -473,10 +414,10 @@ export const startProcessSampler = (options: {
   let rootInitialized = false;
 
   const sample = (): void => {
-    if (stopped || pending !== undefined) return;
+    if (stopped || pending !== undefined || limitReached) return;
 
     const controller = new AbortController();
-    abortCurrent = () => controller.abort();
+    abortCurrent = (reason) => controller.abort(reason);
     pending = (async () => {
       if (!rootInitialized) {
         const identity = await inspectInitializedPtyRoot(
@@ -518,7 +459,11 @@ export const startProcessSampler = (options: {
         }
       })
       .catch((cause: unknown) => {
-        if (!(cause instanceof Error && cause.name === "AbortError")) {
+        const cancelled =
+          controller.signal.aborted &&
+          (cause === controller.signal.reason ||
+            (cause instanceof Error && cause.name === "AbortError"));
+        if (!cancelled) {
           partial = true;
           samplingFailures += 1;
           firstSamplingFailure ??=
@@ -535,13 +480,23 @@ export const startProcessSampler = (options: {
       });
   };
 
-  const timer = setInterval(sample, 50);
-  sample();
-
-  return async () => {
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const stopSampling = (reason?: unknown): void => {
     stopped = true;
     clearInterval(timer);
-    abortCurrent?.();
+    abortCurrent?.(reason);
+  };
+  const onAbort = (): void => stopSampling(options.signal?.reason);
+  if (options.signal?.aborted === true) onAbort();
+  else {
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+    timer = setInterval(sample, 50);
+    sample();
+  }
+
+  return async () => {
+    stopSampling();
+    options.signal?.removeEventListener("abort", onAbort);
     await pending;
     return {
       partial,

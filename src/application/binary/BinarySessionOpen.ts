@@ -1,4 +1,5 @@
 import type { ExecutableFormatHint } from "../../domain/dosCom.js";
+import type { NesPrgView } from "../../domain/nesPrgViews.js";
 import type { AnalysisProviderSelector } from "../../contracts/providerSelection.js";
 import type { AnalysisProfileCommitment } from "../../domain/analysisProfile.js";
 import {
@@ -24,7 +25,14 @@ export interface BinarySessionOpenOptions {
   readonly formatHint?: ExecutableFormatHint;
   readonly snapshot?: AnalysisSnapshot;
   readonly providerId?: AnalysisProviderSelector;
+  readonly nesPrgViews?: readonly NesPrgView[];
 }
+
+/** A parsed target already owns its format and caller-selected PRG views. */
+export type BinarySessionPreviewOptions = Pick<
+  BinarySessionOpenOptions,
+  "signal" | "snapshot" | "providerId"
+>;
 
 interface CurrentOpenBinding {
   readonly target: BinaryTarget;
@@ -53,7 +61,7 @@ interface ResolveSessionTargetInput {
   readonly router: SessionProviderRouter;
   readonly current: CurrentOpenBinding | undefined;
   readonly target: BinaryTarget;
-  readonly options: BinarySessionOpenOptions;
+  readonly options: BinarySessionPreviewOptions;
   readonly stagedSnapshotMatches: (
     target: BinaryTarget,
     profile: AnalysisProfileCommitment | null,
@@ -72,6 +80,9 @@ export const resolveSessionOpen = async (
     ...(options.formatHint === undefined
       ? {}
       : { formatHint: options.formatHint }),
+    ...(options.nesPrgViews === undefined
+      ? {}
+      : { nesPrgViews: options.nesPrgViews }),
     ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
   if (!parsed.ok) return parsed;
@@ -85,7 +96,8 @@ export const resolveSessionTarget = async (
   const { router, current, target, options } = input;
   const sameTarget =
     current?.target.path === target.path &&
-    snapshotMatchesTarget(snapshotTarget(current.target), target);
+    snapshotMatchesTarget(snapshotTarget(current.target), target) &&
+    sameNesPrgViews(current.target, target);
   const resolvedRoute =
     sameTarget && options.providerId === undefined && current !== undefined
       ? ({ ok: true, value: current.route } as const)
@@ -106,7 +118,8 @@ export const validateResolvedSessionTarget = (
   const { current, target, route, options, stagedSnapshotMatches } = input;
   const sameTarget =
     current?.target.path === target.path &&
-    snapshotMatchesTarget(snapshotTarget(current.target), target);
+    snapshotMatchesTarget(snapshotTarget(current.target), target) &&
+    sameNesPrgViews(current.target, target);
   const snapshotError = validateSnapshot({
     snapshot: options.snapshot,
     target,
@@ -117,6 +130,11 @@ export const validateResolvedSessionTarget = (
   if (snapshotError !== undefined) return err(snapshotError);
   return { ok: true, value: { target, route, sameTarget } };
 };
+
+/** Omission carries a different basis from an explicitly selected default state. */
+const sameNesPrgViews = (left: BinaryTarget, right: BinaryTarget): boolean =>
+  JSON.stringify(left.format === "nes" ? left.nesPrgViews : undefined) ===
+  JSON.stringify(right.format === "nes" ? right.nesPrgViews : undefined);
 
 interface ValidateSnapshotInput {
   readonly snapshot: AnalysisSnapshot | undefined;

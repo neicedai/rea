@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { parseEvidence } from "../../../src/domain/evidence.js";
 import {
   javaScriptExportShapeComparisonResultSchema,
@@ -84,7 +84,7 @@ it.each([
       throw new Error("Expected binding and both property slots");
 
     const { client, close } = await createApplicationMcpHarness();
-    onTestFinished(close);
+
     for (const includeCandidates of [false, true]) {
       const response = await client.callTool({
         name: "trace_javascript_semantics",
@@ -151,7 +151,7 @@ it("selects full nested property paths through authenticated MCP semantic traces
     const escaped = root['']['a/b~c'];
   `);
   const { client, close } = await createApplicationMcpHarness();
-  onTestFinished(close);
+
   for (const [pointer, expected] of [
     ["/a/id", "left"],
     ["/b/id", "right"],
@@ -293,7 +293,7 @@ it.each([
         projection.static_return_shapes[0]?.property_coverage,
       ).toContainEqual({ path: "/items", status: "partial", omitted: null });
     const { client, close } = await createApplicationMcpHarness();
-    onTestFinished(close);
+
     const traced = await client.callTool({
       name: "trace_javascript_semantics",
       arguments: {

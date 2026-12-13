@@ -91,6 +91,7 @@ export const toolFamilyCatalog = (sources) => {
       contracts: [
         ...sources.applicationContracts.APPLICATION_TOOL_CONTRACTS,
         ...sources.analysisViewContracts.ANALYSIS_VIEW_TOOL_CONTRACTS,
+        ...sources.cartridgeGameplayContracts.CARTRIDGE_GAMEPLAY_TOOL_CONTRACTS,
         ...sources.webScriptContracts.WEB_SCRIPT_TOOL_CONTRACTS,
         ...sources.javascriptRecoveryContracts
           .JAVASCRIPT_RECOVERY_TOOL_CONTRACTS,
@@ -169,7 +170,9 @@ export const providerCatalog = (sources) => {
       identity: sources.pwntoolsProvider.PWNTOOLS_PROVIDER_IDENTITY,
       contracts:
         sources.binaryDiagnosticsContracts.BINARY_DIAGNOSTICS_TOOL_CONTRACTS.filter(
-          ({ name }) => name !== "inspect_pe_resources",
+          ({ name }) =>
+            name === "inspect_binary_layout" ||
+            name === "inspect_recorded_crash",
         ),
     },
     {
@@ -177,6 +180,29 @@ export const providerCatalog = (sources) => {
       contracts:
         sources.binaryDiagnosticsContracts.BINARY_DIAGNOSTICS_TOOL_CONTRACTS.filter(
           ({ name }) => name === "inspect_pe_resources",
+        ),
+    },
+    {
+      identity: sources.artifactProviders.NES_CARTRIDGE_PROVIDER,
+      contracts:
+        sources.binaryDiagnosticsContracts.BINARY_DIAGNOSTICS_TOOL_CONTRACTS.filter(
+          ({ name }) =>
+            name === "inspect_nes_cartridge" ||
+            name === "trace_nes_mapper_writes" ||
+            name === "trace_nes_mapper_events" ||
+            name === "trace_nes_code" ||
+            name === "explore_nes_code" ||
+            name === "discover_nes_code",
+        ),
+    },
+    {
+      identity: sources.artifactProviders.SNES_CARTRIDGE_PROVIDER,
+      contracts:
+        sources.binaryDiagnosticsContracts.BINARY_DIAGNOSTICS_TOOL_CONTRACTS.filter(
+          ({ name }) =>
+            name === "inspect_snes_cartridge" ||
+            name === "disassemble_snes_code" ||
+            name === "discover_snes_code",
         ),
     },
     {
@@ -284,6 +310,11 @@ export const providerCatalog = (sources) => {
     {
       identity: sources.artifactProviders.ANALYSIS_VIEW_PROVIDER,
       contracts: sources.analysisViewContracts.ANALYSIS_VIEW_TOOL_CONTRACTS,
+    },
+    {
+      identity: sources.artifactProviders.REA_WORKFLOW_PROVIDER,
+      contracts:
+        sources.cartridgeGameplayContracts.CARTRIDGE_GAMEPLAY_TOOL_CONTRACTS,
     },
     {
       identity: sources.artifactProviders.ANDROID_APPLICATION_PROVIDER,

@@ -1,3 +1,4 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { STDIO_DEFAULT_MAX_BUFFER_SIZE } from "@modelcontextprotocol/server";
 import { Ajv2020 } from "ajv/dist/2020.js";
@@ -287,23 +288,15 @@ it("cleans an active engine when the MCP client disconnects", async () => {
   const session = createTestBinarySession(() => {
     throw new Error("Unexpected native provider acquisition");
   });
-  const server = createServer(
-    { kind: "session", session },
-    { androidAnalysis: provider },
-  );
-  const client = new Client({
-    name: "android-disconnect-regression",
-    version: "1",
+  const { client } = await createApplicationMcpHarness({
+    session,
+    identity: {
+      name: "android-disconnect-regression",
+      version: "1",
+    },
+    serverOptions: { androidAnalysis: provider },
   });
-  onTestFinished(async () => {
-    await client.close();
-    await server.close();
-    await session.close();
-  });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+
   const pending = client
     .callTool({ name: "inspect_android_package", arguments: { path: apk } })
     .catch(() => undefined);

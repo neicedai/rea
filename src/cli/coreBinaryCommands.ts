@@ -1,6 +1,8 @@
 import { z } from "incur";
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
+import { openRegularFile } from "../filesystem/RegularFile.js";
+import { hasNesSignature } from "../domain/nes.js";
 
 import { resolveCliAnalysisSelector } from "./analysisSelector.js";
 import type { DirectAnalysis } from "../composition/directAnalysis.js";
@@ -9,8 +11,9 @@ import { logCliCommand } from "../cliLogging.js";
 import type { Logger } from "pino";
 import {
   directAnalysisOptions,
-  formatSelectionOption,
-  providerSelectionOption,
+  withCliNesPrgViews,
+  type CliDirectAnalysis,
+  snapshotAnalysisOptions,
 } from "./options.js";
 import type { CliInstance } from "./types.js";
 import { runCliJavaScriptApplicationAnalysis } from "./javascriptApplicationAnalysis.js";
@@ -21,12 +24,11 @@ import { javascriptApplicationOptions } from "../cliObservationOptions.js";
 export const registerCoreBinaryCommands = (
   cli: CliInstance,
   logger: Logger,
-  runDirectAnalysis: DirectAnalysis["runDirectAnalysis"],
+  providerAnalysis: DirectAnalysis["runDirectAnalysis"],
 ): void => {
+  const runDirectAnalysis = withCliNesPrgViews(providerAnalysis);
   registerOverviewCommands(cli, logger, runDirectAnalysis);
-  registerDecompileCommand(cli, logger, runDirectAnalysis);
-  registerFunctionCommand(cli, logger, runDirectAnalysis);
-  registerInstructionsCommand(cli, logger, runDirectAnalysis);
+  registerProcedureCommands(cli, logger, runDirectAnalysis);
   registerSearchCommand(cli, logger, runDirectAnalysis);
   registerXrefsCommand(cli, logger, runDirectAnalysis);
   registerTraceCommand(cli, logger, runDirectAnalysis);
@@ -35,23 +37,14 @@ export const registerCoreBinaryCommands = (
 const registerOverviewCommands = (
   cli: CliInstance,
   logger: Logger,
-  runDirectAnalysis: DirectAnalysis["runDirectAnalysis"],
+  runDirectAnalysis: CliDirectAnalysis,
 ): void => {
-  const overviewOptions = z.object({
-    snapshot: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("Load and update a local analysis snapshot"),
-    "target-format": formatSelectionOption,
-    provider: providerSelectionOption,
-  });
   cli.command(CLI_COMMANDS.analyze, {
     description: "Get an overview of an app",
     args: z.object({
       path: z.string().describe("App, program, or analysis database path"),
     }),
-    options: overviewOptions.extend({
+    options: snapshotAnalysisOptions.extend({
       integrityPolicy: javascriptApplicationOptions.shape.integrityPolicy,
     }),
     run: async ({ args, options }) => {
@@ -75,12 +68,7 @@ const registerOverviewCommands = (
           args.path,
           "binary_overview",
           {},
-          directAnalysisOptions(
-            logger,
-            options.snapshot,
-            options.provider,
-            options["target-format"],
-          ),
+          directAnalysisOptions(logger, options),
         ),
       );
     },
@@ -90,77 +78,79 @@ const registerOverviewCommands = (
     args: z.object({
       path: z.string().describe("App, program, or analysis database path"),
     }),
-    options: overviewOptions,
+    options: snapshotAnalysisOptions,
     run: ({ args, options }) =>
       logCliCommand(logger, "inspect", () =>
         runDirectAnalysis(
           args.path,
           "binary_overview",
           {},
-          directAnalysisOptions(
-            logger,
-            options.snapshot,
-            options.provider,
-            options["target-format"],
-          ),
+          directAnalysisOptions(logger, options),
         ),
       ),
   });
 };
 
-const registerDecompileCommand = (
+const registerProcedureCommands = (
   cli: CliInstance,
   logger: Logger,
-  runDirectAnalysis: DirectAnalysis["runDirectAnalysis"],
+  runDirectAnalysis: CliDirectAnalysis,
 ): void => {
-  cli.command(CLI_COMMANDS.decompile, {
-    description: "Read one part of an app as code",
-    args: z.object({
-      path: z.string().describe("App or program path"),
-      address: z
-        .string()
-        .min(1)
-        .optional()
-        .describe("Procedure name or address"),
-    }),
-    options: z.object({
-      procedure: z
-        .string()
-        .min(1)
-        .optional()
-        .describe(
-          "Procedure name or address; use --procedure=<value> for leading dashes",
-        ),
-      snapshot: z
-        .string()
-        .min(1)
-        .optional()
-        .describe("Load and update a local analysis snapshot"),
-      "target-format": formatSelectionOption,
-      provider: providerSelectionOption,
-    }),
-    run: ({ args, options }) =>
-      logCliCommand(logger, "decompile", () =>
-        runDirectAnalysis(
-          args.path,
-          "procedure_pseudo_code",
-          {
-            procedure: resolveCliAnalysisSelector(
-              args.address,
-              options.procedure,
-              "procedure",
-              "procedure_pseudo_code",
-            ),
-          },
-          directAnalysisOptions(
-            logger,
-            options.snapshot,
-            options.provider,
-            options["target-format"],
+  for (const [command, operation, description] of [
+    [
+      CLI_COMMANDS.decompile,
+      "procedure_pseudo_code",
+      "Read one part of an app as code",
+    ],
+    [
+      CLI_COMMANDS.function,
+      "analyze_function",
+      "Analyze one complete function with evidence",
+    ],
+    [
+      CLI_COMMANDS.instructions,
+      "read_function_instructions",
+      "Read every raw instruction without decompiling",
+    ],
+  ] as const) {
+    cli.command(command, {
+      description,
+      args: z.object({
+        path: z.string().describe("App or program path"),
+        address: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Procedure name or address"),
+      }),
+      options: z.object({
+        procedure: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            "Procedure name or address; use --procedure=<value> for leading dashes",
+          ),
+        ...snapshotAnalysisOptions.shape,
+      }),
+      run: ({ args, options }) =>
+        logCliCommand(logger, command, () =>
+          runDirectAnalysis(
+            args.path,
+            operation,
+            {
+              procedure: resolveCliAnalysisSelector(
+                args.address,
+                options.procedure,
+                "procedure",
+                operation,
+              ),
+            },
+            directAnalysisOptions(logger, options),
           ),
         ),
-      ),
-  });
+    });
+  }
 };
 
 /** Select static JavaScript analysis only when no binary-analysis option applies. */
@@ -169,17 +159,48 @@ const routesToJavaScriptAnalysis = async (
   options: {
     readonly snapshot?: string | undefined;
     readonly "target-format"?: "dos-com" | undefined;
+    readonly "nes-prg-views"?: string | undefined;
     readonly provider?: string | undefined;
   },
 ): Promise<boolean> =>
   options.provider === undefined &&
   options.snapshot === undefined &&
   options["target-format"] === undefined &&
+  options["nes-prg-views"] === undefined &&
   (await isJavaScriptApplicationPath(path));
 
 const isJavaScriptApplicationPath = async (path: string): Promise<boolean> => {
   const lower = path.toLowerCase();
-  if (lower.endsWith(".asar")) return true;
+  if (lower.endsWith(".asar")) {
+    // A filename is a routing hint, not authority to reinterpret a cartridge.
+    const handle = await openRegularFile(path, { symlinks: "follow" }).catch(
+      (cause: unknown) => {
+        // Let target admission report expected filesystem failures as typed errors.
+        if (
+          cause instanceof Error &&
+          "code" in cause &&
+          [
+            "ENOENT",
+            "ENOTDIR",
+            "EACCES",
+            "EPERM",
+            "EISDIR",
+            "ENOTFILE",
+          ].includes(String(cause.code))
+        )
+          return undefined;
+        throw cause;
+      },
+    );
+    if (handle === undefined) return false;
+    try {
+      const prefix = Buffer.alloc(4);
+      const observed = await handle.read(prefix, 0, prefix.length, 0);
+      return !hasNesSignature(prefix.subarray(0, observed.bytesRead));
+    } finally {
+      await handle.close();
+    }
+  }
   if (lower.endsWith(".app")) return false;
   try {
     return (await stat(path)).isDirectory();
@@ -194,7 +215,7 @@ const isJavaScriptApplicationPath = async (path: string): Promise<boolean> => {
 const registerXrefsCommand = (
   cli: CliInstance,
   logger: Logger,
-  runDirectAnalysis: DirectAnalysis["runDirectAnalysis"],
+  runDirectAnalysis: CliDirectAnalysis,
 ): void => {
   cli.command(CLI_COMMANDS.xrefs, {
     description: "List bounded references to an analyzed address",
@@ -210,13 +231,7 @@ const registerXrefsCommand = (
         .describe(
           "Address or symbol name; use --address=<value> for leading dashes",
         ),
-      snapshot: z
-        .string()
-        .min(1)
-        .optional()
-        .describe("Load and update a local analysis snapshot"),
-      "target-format": formatSelectionOption,
-      provider: providerSelectionOption,
+      ...snapshotAnalysisOptions.shape,
     }),
     run: ({ args, options }) =>
       logCliCommand(logger, "xrefs", () =>
@@ -231,12 +246,7 @@ const registerXrefsCommand = (
               "xrefs",
             ),
           },
-          directAnalysisOptions(
-            logger,
-            options.snapshot,
-            options.provider,
-            options["target-format"],
-          ),
+          directAnalysisOptions(logger, options),
         ),
       ),
   });
@@ -245,7 +255,7 @@ const registerXrefsCommand = (
 const registerTraceCommand = (
   cli: CliInstance,
   logger: Logger,
-  runDirectAnalysis: DirectAnalysis["runDirectAnalysis"],
+  runDirectAnalysis: CliDirectAnalysis,
 ): void => {
   cli.command(CLI_COMMANDS.trace, {
     description: "Trace a literal feature through analyzed references",
@@ -265,13 +275,7 @@ const registerTraceCommand = (
         .boolean()
         .default(false)
         .describe("Match the query with exact letter case"),
-      snapshot: z
-        .string()
-        .min(1)
-        .optional()
-        .describe("Load and update a local analysis snapshot"),
-      "target-format": formatSelectionOption,
-      provider: providerSelectionOption,
+      ...snapshotAnalysisOptions.shape,
     }),
     run: ({ args, options }) =>
       logCliCommand(logger, "trace", () =>
@@ -287,122 +291,7 @@ const registerTraceCommand = (
             ),
             case_sensitive: options.caseSensitive,
           },
-          directAnalysisOptions(
-            logger,
-            options.snapshot,
-            options.provider,
-            options["target-format"],
-          ),
-        ),
-      ),
-  });
-};
-
-const registerFunctionCommand = (
-  cli: CliInstance,
-  logger: Logger,
-  runDirectAnalysis: DirectAnalysis["runDirectAnalysis"],
-): void => {
-  cli.command(CLI_COMMANDS.function, {
-    description: "Analyze one complete function with evidence",
-    args: z.object({
-      path: z.string().describe("App or program path"),
-      address: z
-        .string()
-        .min(1)
-        .optional()
-        .describe("Procedure name or address"),
-    }),
-    options: z.object({
-      procedure: z
-        .string()
-        .min(1)
-        .optional()
-        .describe(
-          "Procedure name or address; use --procedure=<value> for leading dashes",
-        ),
-      snapshot: z
-        .string()
-        .min(1)
-        .optional()
-        .describe("Load and update a local analysis snapshot"),
-      "target-format": formatSelectionOption,
-      provider: providerSelectionOption,
-    }),
-    run: ({ args, options }) =>
-      logCliCommand(logger, "function", () =>
-        runDirectAnalysis(
-          args.path,
-          "analyze_function",
-          {
-            procedure: resolveCliAnalysisSelector(
-              args.address,
-              options.procedure,
-              "procedure",
-              "analyze_function",
-            ),
-          },
-          directAnalysisOptions(
-            logger,
-            options.snapshot,
-            options.provider,
-            options["target-format"],
-          ),
-        ),
-      ),
-  });
-};
-
-const registerInstructionsCommand = (
-  cli: CliInstance,
-  logger: Logger,
-  runDirectAnalysis: DirectAnalysis["runDirectAnalysis"],
-): void => {
-  cli.command(CLI_COMMANDS.instructions, {
-    description: "Read every raw instruction without decompiling",
-    args: z.object({
-      path: z.string().describe("App or program path"),
-      address: z
-        .string()
-        .min(1)
-        .optional()
-        .describe("Procedure name or address"),
-    }),
-    options: z.object({
-      procedure: z
-        .string()
-        .min(1)
-        .optional()
-        .describe(
-          "Procedure name or address; use --procedure=<value> for leading dashes",
-        ),
-      snapshot: z
-        .string()
-        .min(1)
-        .optional()
-        .describe("Load and update a local analysis snapshot"),
-      "target-format": formatSelectionOption,
-      provider: providerSelectionOption,
-    }),
-    run: ({ args, options }) =>
-      logCliCommand(logger, CLI_COMMANDS.instructions, () =>
-        runDirectAnalysis(
-          args.path,
-          "read_function_instructions",
-          {
-            procedure: resolveCliAnalysisSelector(
-              args.address,
-              options.procedure,
-              "procedure",
-              "read_function_instructions",
-            ),
-          },
-          directAnalysisOptions(
-            logger,
-            options.snapshot,
-            options.provider,
-            options["target-format"],
-          ),
+          directAnalysisOptions(logger, options),
         ),
       ),
   });
@@ -411,7 +300,7 @@ const registerInstructionsCommand = (
 const registerSearchCommand = (
   cli: CliInstance,
   logger: Logger,
-  runDirectAnalysis: DirectAnalysis["runDirectAnalysis"],
+  runDirectAnalysis: CliDirectAnalysis,
 ): void => {
   cli.command(CLI_COMMANDS.search, {
     description: "Search every analyzed string or procedure name",
@@ -443,13 +332,7 @@ const registerSearchCommand = (
         .boolean()
         .default(false)
         .describe("Match the pattern with exact letter case"),
-      snapshot: z
-        .string()
-        .min(1)
-        .optional()
-        .describe("Load and update a local analysis snapshot"),
-      "target-format": formatSelectionOption,
-      provider: providerSelectionOption,
+      ...snapshotAnalysisOptions.shape,
     }),
     run: ({ args, options }) =>
       logCliCommand(logger, "search", () =>
@@ -468,12 +351,7 @@ const registerSearchCommand = (
             mode: options.mode,
             case_sensitive: options.caseSensitive,
           },
-          directAnalysisOptions(
-            logger,
-            options.snapshot,
-            options.provider,
-            options["target-format"],
-          ),
+          directAnalysisOptions(logger, options),
         ),
       ),
   });

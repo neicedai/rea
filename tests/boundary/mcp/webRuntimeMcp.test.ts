@@ -1,33 +1,26 @@
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
+
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { WebRuntimeService } from "../../../src/application/WebRuntimeService.js";
 import { recordingWebRuntimePort } from "../../../src/application/WebRuntimeService.fixture.js";
 import { toolContract } from "../../../src/contracts/toolContracts.js";
 import { parseEvidence } from "../../../src/domain/evidence.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 
 it("advertises actual SDK schemas, instrumentation effects and session-owned inline runtime evidence", async () => {
   const session = createTestBinarySession(() => {
     throw new Error("Binary provider must not start");
   });
-  const server = createServer(
-    { kind: "session", session },
-    {
+  const { client } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "web-runtime-contract", version: "1" },
+    serverOptions: {
       webRuntime: new WebRuntimeService(recordingWebRuntimePort()),
     },
-  );
-  const client = new Client({ name: "web-runtime-contract", version: "1" });
-  onTestFinished(async () => {
-    await client.close();
-    await server.close();
-    await session.close();
   });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+
   const tools = (await client.listTools()).tools;
   const ajv = new Ajv2020({ strict: false, validateFormats: false });
   const input = {

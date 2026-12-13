@@ -1,13 +1,14 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { traceSourceMap } from "../../../src/javascript/sourceMaps/TraceSourceMap.js";
 import { webSourceLocationArgs as args } from "../../fixtures/webSourceLocation.js";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { WebSourceLocationService } from "../../../src/application/WebSourceLocationService.js";
 import { toolContract } from "../../../src/contracts/toolContracts.js";
 import { parseEvidence } from "../../../src/domain/evidence.js";
 import { ok } from "../../../src/domain/result.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { webSourceLocationFixture } from "../../fixtures/webSourceLocation.js";
 
@@ -26,20 +27,12 @@ it("publishes valid SDK schemas and records the named module trace without a bin
   const session = createTestBinarySession(() => {
     throw new Error("binary provider must not start");
   });
-  const server = createServer(
-    { kind: "session", session },
-    { webSourceLocation: service },
-  );
-  const client = new Client({ name: "module-contract", version: "1" });
-  onTestFinished(async () => {
-    await client.close();
-    await server.close();
-    await session.close();
+  const { client } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "module-contract", version: "1" },
+    serverOptions: { webSourceLocation: service },
   });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+
   const advertised = (await client.listTools()).tools.find(
     (tool) => tool.name === "trace_web_source_location",
   );

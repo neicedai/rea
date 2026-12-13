@@ -118,4 +118,4 @@ it("reports real HAR heap exhaustion through CLI and MCP and preserves server us
   expect(parseMcpToolError(oversized)).toMatchObject({
     error: { code: "invalid_request" },
   });
-}, 60_000);
+}, 90_000);

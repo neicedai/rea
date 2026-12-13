@@ -1,3 +1,4 @@
+import { inspectAllowedPage } from "../../support/browser/pageCapture.js";
 import { describe, expect, it } from "vitest";
 
 import { CdpBrowserProvider } from "../../../src/browser/CdpBrowserProvider.js";
@@ -18,16 +19,10 @@ describe("CdpBrowserProvider: passive evidence redaction", () => {
     });
     trackBrowser(browser);
     const provider = new CdpBrowserProvider();
-    const result = await provider.inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-        include_storage_keys: true,
-        include_storage_fingerprints: true,
-      }),
-    );
+    const result = await inspectAllowedPage(provider, browser, {
+      include_storage_keys: true,
+      include_storage_fingerprints: true,
+    });
 
     if (!result.ok) throw result.error;
     expect(() => webPageInspectionSchema.parse(result.value)).not.toThrow();
@@ -164,16 +159,10 @@ describe("CdpBrowserProvider: page cookie scope", () => {
   it("uses the attached page URL for cookies and its origin for DOM storage", async () => {
     const browser = await startFakeCdpBrowser();
     trackBrowser(browser);
-    const result = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-        include_storage_keys: true,
-        include_storage_fingerprints: true,
-      }),
-    );
+    const result = await inspectAllowedPage(new CdpBrowserProvider(), browser, {
+      include_storage_keys: true,
+      include_storage_fingerprints: true,
+    });
     if (!result.ok) throw result.error;
     expect(
       browser.commands.find(({ method }) => method === "Network.getCookies")
@@ -197,16 +186,10 @@ describe("CdpBrowserProvider: complete storage fingerprints", () => {
     const body = "x".repeat(64 * 1_024 + 1);
     const browser = await startFakeCdpBrowser({ cachedResponseBody: body });
     trackBrowser(browser);
-    const result = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-        include_storage_keys: true,
-        include_storage_fingerprints: true,
-      }),
-    );
+    const result = await inspectAllowedPage(new CdpBrowserProvider(), browser, {
+      include_storage_keys: true,
+      include_storage_fingerprints: true,
+    });
 
     if (!result.ok) throw result.error;
     expect(result.value.storage.fingerprints_complete).toBe(true);
@@ -227,17 +210,11 @@ describe("CdpBrowserProvider: explicitly requested text and payload shapes", () 
       eventsBeforeReply: ["Network.enable"],
     });
     trackBrowser(browser);
-    const result = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-        include_console_text: true,
-        include_json_body_shapes: true,
-        include_websocket_shapes: true,
-      }),
-    );
+    const result = await inspectAllowedPage(new CdpBrowserProvider(), browser, {
+      include_console_text: true,
+      include_json_body_shapes: true,
+      include_websocket_shapes: true,
+    });
 
     if (!result.ok) throw result.error;
     expect(result.value.console.events[0]?.text_capture).toEqual({
@@ -339,14 +316,7 @@ describe("CdpBrowserProvider: WebSocket connection projection", () => {
   it("retains allowed connections created without observed frames", async () => {
     const browser = await startFakeCdpBrowser({ webSocketWithoutFrames: true });
     trackBrowser(browser);
-    const result = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
-    );
+    const result = await inspectAllowedPage(new CdpBrowserProvider(), browser);
     if (!result.ok) throw result.error;
     expect(result.value.network.websocket_connections).toEqual([
       {

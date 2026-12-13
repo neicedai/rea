@@ -1,6 +1,6 @@
+import { inspectAllowedPage } from "../../support/browser/pageCapture.js";
 import { expect, it, onTestFinished } from "vitest";
 
-import { inspectWebPageInputSchema } from "../../../src/domain/browserObservation.js";
 import { CdpBrowserProvider } from "../../../src/browser/CdpBrowserProvider.js";
 import { startFakeCdpBrowser } from "../../fixtures/fakeCdpBrowser.js";
 
@@ -9,13 +9,6 @@ it("captures a page without aborting on a duplicate frame event", async () => {
   onTestFinished(async () => {
     await browser.close();
   });
-  const result = await new CdpBrowserProvider().inspectPage(
-    inspectWebPageInputSchema.parse({
-      cdp_endpoint: browser.endpoint,
-      allowed_origins: [browser.allowedOrigin],
-      target_id: "allowed-page",
-      observation_ms: 0,
-    }),
-  );
+  const result = await inspectAllowedPage(new CdpBrowserProvider(), browser);
   expect(result.ok).toBe(true);
 });

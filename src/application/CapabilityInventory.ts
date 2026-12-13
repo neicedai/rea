@@ -314,7 +314,18 @@ const workflowAvailabilityFor = ({
           remediation:
             "On Linux x64, set absolute REA_PWNTOOLS_PYTHON to caller-supplied Python with pwntools 4.15.0. No active binary target is required.",
         };
-  if (name === "inspect_pe_resources")
+  if (
+    name === "inspect_pe_resources" ||
+    name === "inspect_nes_cartridge" ||
+    name === "inspect_snes_cartridge" ||
+    name === "disassemble_snes_code" ||
+    name === "discover_snes_code" ||
+    name === "trace_nes_mapper_writes" ||
+    name === "trace_nes_mapper_events" ||
+    name === "trace_nes_code" ||
+    name === "explore_nes_code" ||
+    name === "discover_nes_code"
+  )
     return { reason: "available", remediation: null };
   if (name === "inspect_evm_interface")
     return policy.evmInterfaceEnabled === true

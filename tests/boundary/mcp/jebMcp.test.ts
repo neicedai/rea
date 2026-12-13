@@ -1,13 +1,14 @@
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
+
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 
 import type { JebAnalysisPort } from "../../../src/application/jeb/JebAnalysisPort.js";
 import { createAnalysisExecution } from "../../../src/application/AnalysisProvider.js";
 import { toolContract } from "../../../src/contracts/toolContracts.js";
 import { parseEvidence } from "../../../src/domain/evidence.js";
 import { ok } from "../../../src/domain/result.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 
 const identity = { id: "jeb", name: "JEB", version: "5.48.0" } as const;
@@ -38,20 +39,12 @@ it("advertises exact valid JEB schemas and records inline evidence through MCP",
   const session = createTestBinarySession(() => {
     throw new Error("deep provider must not start");
   });
-  const server = createServer(
-    { kind: "session", session },
-    { jebAnalysis: provider },
-  );
-  const client = new Client({ name: "jeb-contract", version: "1" });
-  onTestFinished(async () => {
-    await client.close();
-    await server.close();
-    await session.close();
+  const { client } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "jeb-contract", version: "1" },
+    serverOptions: { jebAnalysis: provider },
   });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+
   const advertised = (await client.listTools()).tools.find(
     (tool) => tool.name === "inspect_jeb_client",
   );
@@ -116,20 +109,12 @@ it("preserves JEB provider failure reasons through the MCP boundary", async () =
   const session = createTestBinarySession(() => {
     throw new Error("deep provider must not start");
   });
-  const server = createServer(
-    { kind: "session", session },
-    { jebAnalysis: unavailable },
-  );
-  const client = new Client({ name: "jeb-failure", version: "1" });
-  onTestFinished(async () => {
-    await client.close();
-    await server.close();
-    await session.close();
+  const { client } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "jeb-failure", version: "1" },
+    serverOptions: { jebAnalysis: unavailable },
   });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+
   const failed = await client.callTool({
     name: "list_jeb_units",
     arguments: {},

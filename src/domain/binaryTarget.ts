@@ -4,9 +4,16 @@ import type {
 } from "./binaryTargetTypes.js";
 import { err, ok, type Result } from "./result.js";
 import { mzWindowsHeaderOffset, parseDosMzHeader } from "./dosMz.js";
+import { hasNesSignature, parseNesHeader, type NesRomMetadata } from "./nes.js";
 
 /** Format and architecture facts recovered from an executable header. */
 export type ExecutableMetadata =
+  | {
+      readonly format: "nes";
+      readonly architecture: "6502";
+      readonly availableArchitectures: readonly "6502"[];
+      readonly nes: NesRomMetadata;
+    }
   | {
       readonly format: "elf";
       readonly architecture: "mips";
@@ -15,18 +22,24 @@ export type ExecutableMetadata =
     }
   | {
       readonly format: "mach-o" | "elf" | "dos-mz" | "dos-com";
-      readonly architecture: Exclude<BinaryArchitecture, "mips">;
+      readonly architecture: Exclude<
+        BinaryArchitecture,
+        "mips" | "6502" | "65816"
+      >;
       readonly availableArchitectures: readonly Exclude<
         BinaryArchitecture,
-        "mips"
+        "mips" | "6502" | "65816"
       >[];
     }
   | {
       readonly format: "pe";
-      readonly architecture: Exclude<BinaryArchitecture, "mips">;
+      readonly architecture: Exclude<
+        BinaryArchitecture,
+        "mips" | "6502" | "65816"
+      >;
       readonly availableArchitectures: readonly Exclude<
         BinaryArchitecture,
-        "mips"
+        "mips" | "6502" | "65816"
       >[];
       readonly executableRole:
         | "application"
@@ -44,6 +57,17 @@ export const parseExecutableHeader = (
   hostArchitecture: NodeJS.Architecture,
   fileSize = bytes.length,
 ): Result<ExecutableMetadata, string> => {
+  if (hasNesSignature(bytes)) {
+    const parsed = parseNesHeader(bytes, fileSize);
+    return parsed.ok
+      ? ok({
+          format: "nes",
+          architecture: "6502",
+          availableArchitectures: ["6502"],
+          nes: parsed.value,
+        })
+      : parsed;
+  }
   if (
     bytes.length >= 4 &&
     bytes.subarray(0, 4).equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46]))
@@ -103,7 +127,10 @@ const parseFatMachO = (
   const entrySize = is64 ? 32 : 20;
   if (count === 0 || count > 128 || bytes.length < 8 + count * entrySize)
     return err("truncated or invalid FAT architecture table");
-  const architectures: Exclude<BinaryArchitecture, "mips">[] = [];
+  const architectures: Exclude<
+    BinaryArchitecture,
+    "mips" | "6502" | "65816"
+  >[] = [];
   const sliceEnds = new Map<BinaryArchitecture, bigint>();
   for (let index = 0; index < count; index += 1) {
     const entry = 8 + index * entrySize;
@@ -270,7 +297,7 @@ const peManagedStatus = (
 
 const machArchitecture = (
   cpu: number,
-): Exclude<BinaryArchitecture, "mips"> | undefined => {
+): Exclude<BinaryArchitecture, "mips" | "6502" | "65816"> | undefined => {
   switch (cpu) {
     case 7:
       return "x86";
@@ -284,7 +311,9 @@ const machArchitecture = (
   return undefined;
 };
 
-const elfArchitecture = (machine: number): BinaryArchitecture | undefined => {
+const elfArchitecture = (
+  machine: number,
+): Exclude<BinaryArchitecture, "6502" | "65816"> | undefined => {
   switch (machine) {
     case 3:
       return "x86";
@@ -302,7 +331,7 @@ const elfArchitecture = (machine: number): BinaryArchitecture | undefined => {
 
 const peArchitecture = (
   machine: number,
-): Exclude<BinaryArchitecture, "mips"> | undefined => {
+): Exclude<BinaryArchitecture, "mips" | "6502" | "65816"> | undefined => {
   switch (machine) {
     case 0x14c:
       return "x86";

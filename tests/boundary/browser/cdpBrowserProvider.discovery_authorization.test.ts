@@ -1,3 +1,4 @@
+import { inspectAllowedPage } from "../../support/browser/pageCapture.js";
 import { describe, expect, it } from "vitest";
 
 import { CdpBrowserProvider } from "../../../src/browser/CdpBrowserProvider.js";
@@ -127,14 +128,7 @@ describe("CdpBrowserProvider: discovery authorization 1", () => {
       "1 otherwise allowed page target(s) lacked a validated direct CDP WebSocket and were excluded.",
     );
 
-    const inspected = await provider.inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
-    );
+    const inspected = await inspectAllowedPage(provider, browser);
     if (!inspected.ok) throw inspected.error;
     expect(inspected.value.target.target_id).toBe("allowed-page");
     expect(inspected.value.network.requests).toHaveLength(1);
@@ -162,14 +156,7 @@ describe("CdpBrowserProvider: discovery authorization 2", () => {
   it("rejects empty browser attachment session identifiers", async () => {
     const browser = await startFakeCdpBrowser({ invalidAttachedSession: true });
     trackBrowser(browser);
-    const result = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
-    );
+    const result = await inspectAllowedPage(new CdpBrowserProvider(), browser);
     expect(result).toMatchObject({
       ok: false,
       error: { _tag: "BrowserObservationError", reason: "protocol_error" },
@@ -224,13 +211,9 @@ describe("CdpBrowserProvider: discovery authorization 2", () => {
       closeOnMethod: "Page.getFrameTree",
     });
     trackBrowser(disconnecting);
-    const disconnectedResult = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: disconnecting.endpoint,
-        allowed_origins: [disconnecting.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
+    const disconnectedResult = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      disconnecting,
     );
     expect(disconnectedResult).toMatchObject({
       ok: false,

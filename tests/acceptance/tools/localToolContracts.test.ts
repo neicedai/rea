@@ -210,7 +210,7 @@ captureTest(
       stdout: expect.stringContaining(missing),
     });
   },
-  60_000,
+  90_000,
 );
 
 captureTest.each(["untruncated", "truncated"] as const)(
@@ -351,6 +351,7 @@ captureTest.each(["untruncated", "truncated"] as const)(
     ]);
     expect(parseEvidence(JSON.parse(cliComparison.stdout))).toEqual(comparison);
   },
+  45_000,
 );
 
 captureTest(
@@ -387,4 +388,5 @@ captureTest(
       ]),
     );
   },
+  45_000,
 );

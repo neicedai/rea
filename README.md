@@ -179,6 +179,250 @@ Native formats and host support vary by provider. See
 [IDA guide](docs/ida-provider.md), and
 [experimental Windows Ghidra support](docs/windows-ghidra-p0.md).
 Ghidra also supports [16-bit DOS analysis](docs/ghidra-dos.md).
+[SFC/SNES cartridges](docs/snes.md) have independent LoROM/HiROM/ExHiROM
+header, vector and CPU/file mapping inspection, plus context-qualified 65C816
+static disassembly and rooted control-flow discovery with byte-proven call returns
+and ROM/WRAM-backed indirect jumps/calls. Code copied into WRAM by direct
+loads/stores, WRAM port accesses, bounded MVN/MVP, qualified MDMA or caller-qualified HDMA effects is discovered with
+RAM/ROM calls and returns. Caller-qualified NMI/IRQ checkpoints and stack-proven
+RTI resumption preserve interrupted calls and handler changes to RAM code.
+Decoded BRK/COP follow their software vectors and return past the retained signature byte.
+RAM stores, mirrors and self-modifying code retain writer provenance and separate branch versions. Each state retains decode and stack facts,
+original byte locations, pending work and unresolved boundaries. These built-in tools require
+no analysis engine; unknown instruction widths and special boards stay explicit.
+[FC/NES iNES and NES 2.0 cartridges](docs/ghidra-nes.md) support Mapper
+0/1/2/3/4/5/7/9/10/11/16/19/21/22/23/24/25/26/32/33/34/65/66/67/68/69/71/73/75/76/78/87/159/180/206/232 static analysis with verified PRG mappings and separate address
+spaces for switchable banks. MMC1/MMC2/MMC3/MMC4 accept complete register states through
+`--nes-prg-views` for calls and instructions spanning multiple windows.
+Optional standard-controller input facts support D0 serial reads, partial button
+proofs, input-selected branches/banks and replay without claiming observed gameplay.
+Two completed conditional NES traces of the same ROM can be compared with
+`compare_cartridge_gameplay`,
+retaining exact assumption differences, paired input-bit and branch facts, and
+separate state-effect tails. This models conditional scenarios without executing
+a ROM or confirming physical actions or gameplay meanings.
+Caller-selected game pairs can add scoped explanations to that comparison,
+keeping each side's rules, state meanings and candidate outcomes separate and
+unverified, with exact links to the retained comparison events.
+Gameplay reports can retain committed serial D0 → carry → RAM rotate packing as
+explicit input-bit links, then identify which packed bit a later condition reads;
+button names remain qualified by that trace's controller and path assumptions.
+Two retained input reads can also form exact Boolean bit functions, distinguishing
+conditional press/release patterns from two reads in the same active state, without
+claiming frames, uninterrupted holding or observed input.
+SFC gameplay reports can retain local AND/ORA/EOR input-bit functions through
+WRAM copies and XBA, preserving actual read/write events and logical byte
+positions before connecting them to later conditions. Button layouts and
+candidate gameplay outcomes remain separately qualified.
+Per-game drafts include a concise rule overview separating input clues, state
+changes, later conditions and caller-proposed outcomes, with exact links to the
+full supporting statements and their original evidence.
+Leading gameplay cards also follow a qualified RAM write through its actual
+later read into a condition, or retain an official memory update's native N/Z/C
+flag condition directly. Exact events, logical word bytes and source limits stay
+separate; these clues do not establish input influence or a game's rules.
+Original update descriptions retain actual RMW operand/result bytes and the
+complete retained register-source recipe for stores, with width, carry, decimal
+mode and unknowns. A store's source is kept separate from its target's old value.
+Original decision descriptions distinguish the exact comparison, register
+operation, load/transfer or memory-update flag producer from caller branch
+choices and outcome meanings. Eligible comparison substitutions show how the
+retained before/result bytes satisfy that same condition; they are calculations,
+not two observed executions or proof of a game result.
+Exit follow-up clues keep original region writes separate from independently
+certified local gate candidates. Shared joins, unknown stops and qualified call
+prefixes retain their limits; navigation to the next original condition is one
+hop, without claiming a game action, guaranteed update or outcome.
+Direct original exits with retained updates can also appear in the leading
+flow draft without a later RAM comparison. Input attribution may be unknown;
+each original event, regional boundary and independent gate stays separate.
+Stored-condition reading also distinguishes structural use from mathematical
+source-bit sensitivity. Formal examples preserve exact aliases and unknowns;
+they do not establish actual button effects, reachable input changes or outcomes.
+
+The per-input view groups only the original actual `input_ref` and exact source
+mask. It separates data, condition, local-gate, region, history and address roles,
+including unknowns; win/loss meanings remain supported original-exit caller
+interpretations awaiting verification.
+
+`原输入条件筛选分析` follows original actual reads, using qualified RAM
+suppliers where retained, into comparison, value-operation, register-result or
+memory-update flags. Mathematical sensitivity, insensitivity and unknowns retain
+their formula domain: samples are not literals, missing/conflicting sources stay
+unknown, and fixed operation parameters do not establish real input changes.
+
+SFC STZ can retain its original literal-zero source for each definite write;
+qualified later RAM reads may consume that exact source. It is not a saved
+register value or proof of reset. Unretained register bits still remain unknown.
+SFC TSB/TRB can also retain the complete original before-A expression, separately
+from the memory operand and result write. Qualified writeback/reload conditions
+can then use literal and transformed A bits that a selected input mask alone
+cannot describe. Missing sources stay unknown; this does not add a direct
+TSB/TRB Z explanation or verify button or outcome meanings.
+
+A separate SFC `memory_tests` record can connect direct TSB/TRB Z exits to
+`old memory AND before-A`, with original actual-read and native-flag evidence.
+It works for qualified RAM, ROM or IO reads without requiring a RAM write;
+writeback remains a separate fact. Missing sources and native Z unknowns stay
+unknown, and caller outcome meanings remain unverified.
+
+Official NES zero-page/absolute BIT and SFC memory/immediate BIT can also retain
+the complete original A-and-operand zero test. Memory operands keep their actual
+read identities; an immediate operand keeps its original code literal. Existing
+N/V evidence, unknown sources and caller outcome qualifications remain separate;
+formal input sensitivity does not prove real button actions or victory.
+
+`状态行为路线` follows qualified earlier suppliers into each exact update and
+its retained conditions or caller-proposed outcomes. Separate `store_before_reads`
+certificates can preserve an actual target read until an ordinary store, even
+when its initial value is unknown. NES committed traces and SFC discovery keep
+their own path, call and join qualifications; intervening writes and phase cuts
+retire earlier reads. Saved-value recipes, logical word bytes and target-before
+proof remain independent. These routes do not name a game's variables, infer
+initialization/reset, or prove input influence or victory.
+
+`核查路线` organizes each existing verification task into original condition
+checkpoints. Control questions start from an exact input read and mask; outcome
+questions trace retained continuations back from their exact candidate exit.
+Only original continuation certificates connect checkpoints. Supplier evidence
+is listed separately, and state/layout questions retain navigation without
+creating an input effect. Missing paths, scope cuts and cycles remain explicit;
+all questions and caller outcome meanings remain unverified.
+
+`状态写值分析` examines the historical value of each qualified final RAM write,
+independently of a later condition. Each retained output bit has its own input
+sensitivity masks and paired formal witness; byte summaries cover only structurally associated,
+retained qualified outputs. Sample values are not constants, missing sources
+remain unknown, and examples for different output bits are not one execution.
+This preserves the original writes and flags and does not prove a real button
+counterfactual, current RAM value or gameplay outcome.
+
+Qualified SFC C/D checkpoints can preserve an earlier A byte's numeric source
+into each original arithmetic child. The checkpoint performs no operation or
+bus effect; its selected carry/decimal values remain explicit formula assumptions.
+Boolean copy and control qualification stay separate. Missing paths, phases and
+merged children still keep unknown sources, and equal results never merge
+formula identities or establish a real input action.
+
+`输入数据关联路线` gives a compact leading view from an exact input read through
+qualified historical write bytes and later actual reads to a specific condition.
+It keeps data dependencies separate from condition continuations, and write-value
+sensitivity separate from condition-truth sensitivity. Each original write,
+logical slot and mode assumption retains its own identity; overwritten or merged
+sources remain bounded or unknown. The summary links existing formulas and
+witnesses, without turning a caller's button name or candidate outcome into fact.
+
+`本次目标前值更新关系` compares an event's authenticated target-before and final
+RAM bytes in their retained formula domain. It can certify identities, constants,
+fixed modular differences and bit relations where the formulas prove them.
+Independent original reads remain formal parameters; a before-value derived from
+prior suppliers remains restricted to that source domain. Missing bytes, sources
+and scope stay unknown. These equations do not rename stores as RMW, identify a
+counter, score or life value, or verify a gameplay result.
+
+`玩法说明条目` gives each original update a short reading entry: associated
+inputs and context, the retained update, where its value is used, and candidate
+meaning or remaining gaps. Data sources, independent gates and exit-region
+records keep their different qualifications and directions. A condition leading
+to an update is not a later use of its written value. Entries link the existing
+details without repeating formulas or witnesses; names and game outcomes remain
+unverified interpretations.
+
+Optional `hardware_uses` connect a retained RAM write version to an actual DMA
+read and its hardware consumer. NES records can identify an OAM entry and its
+Y, tile, attribute or X byte; SFC records name the original B-bus port, without
+inferring sprite coordinates. Both writer and consumer context must belong to
+the current game scope. Partial destinations and unverified transfers remain
+explicit; this does not identify a player, score, rendered object or game result.
+
+NES controlled comparisons can follow an original paired input condition into
+each side’s own update, later judgment and unverified candidate meaning. The
+paths keep separate evidence, byte versions and scope; they do not pair suffixes
+again at a common address. Supplied branch choices remain assumptions, and a
+changed input sample does not by itself prove a changed action or game result.
+
+Routes can also start from an authenticated source input read and its original
+condition or gate without caller control annotations. They retain the exact byte
+mask, update, later read and judgment; missing candidate meanings remain unknown.
+An automatic source route does not invent a button name, variable purpose or
+verified gameplay effect.
+
+`自动用途线索` derives candidates for each exact RAM write version from its
+qualified consumers and update proofs, without caller variable names. A hardware
+field supply, a modular step followed by an actual-read literal comparison, or
+certified saved-bit relations tested by a later read keep their own evidence and
+scope. Derived
+source domains, byte slots and unknowns remain explicit; these candidates do not
+identify a player, score, life count or verified objective.
+
+`输入用途作用` keeps numerical input effects specific to one retained use. It
+selects the original written bits consumed by that use, then summarizes their
+existing per-bit mathematics; OAM attribute mask `$E3` can discard a RAM bit that
+still depends on input. Gate and region links remain backgrounds without a
+numerical conclusion. A later condition keeps its own formula and evidence;
+none of these formal relationships verifies a real press or game outcome.
+
+`输入组合条件` distinguishes input-bit requirements from sufficient choices for
+one original Boolean condition. ALL or ANY is reported only when its complete
+input-literal expression equals that condition; other RAM sources or unknowns
+can leave partial requirements. Constants and nonliteral functions retain their
+own qualification. These formal patterns do not prove simultaneous presses,
+frame boundaries, executable input sequences or a verified game result.
+
+`状态判定转换` applies the same original RAM predicate to one update's certified
+target-before and saved-value vectors in their shared formula domain. It
+distinguishes the four false/true combinations, with a complete shared parameter
+assignment for each certified numerical example. This is a mathematical
+substitution, not evidence that the branch executed before and after the write;
+derived domains, unknown sources and unverified game meanings remain explicit.
+
+The nested old-value conditions distinguish values for which a conversion is
+possible from values whose every original parameter assignment gives that
+conversion. Both stay inside the attainable original domain; unknown sets are
+not empty sets. Paired examples can share one old comparison value and differ
+in other original reads. They do not establish feasible play or a game result.
+
+Input explanations retain exact source-byte masks and roles; rule-specific SFC
+button-layout candidates stay separate from machine facts and caller meanings.
+Rule state changes display retained operand/write values and uncertainty;
+point-qualified source and target meanings remain separate from machine facts.
+Per-draft `verification_tasks` turn exact caller meanings, controller-layout
+assumptions and retained rule associations into evidence-linked questions and
+suggested checks; every task remains explicitly unverified.
+Each draft also groups scoped RAM reads, writes, operation roles and tested
+conditions by physical state cell, with links to its retained rules. Point-specific
+caller labels remain separate; the grouping does not infer scores, lives or
+cross-rule causality from a shared address.
+VRC2/VRC4 use explicit NES 2.0 board submappers or a caller-selected `wiring`
+assumption for unchanged legacy/submapper-0 images; VRC4 state and views require
+`variant: "vrc4"` to distinguish their address wiring and banking features.
+VRC6 (Mapper 24/26) adds 16/8 KiB PRG switching, CHR/CIRAM versus ROM nametable
+sources, declared RAM gating, explicit IRQ calculations and raw audio registers.
+Bandai Mapper 16/159 adds chip-specific register ports, 16 KiB PRG and 1 KiB CHR
+switching, mirroring and explicit IRQ calculations. Optional Xicor EEPROM models
+trace serial reads, page buffers and explicit write completion from supplied byte assumptions.
+Sunsoft Mapper 69 adds a ROM/RAM window at `$6000`, three selected PRG banks,
+explicit FME-7/5A/5B profiles, banked RAM provenance and conditional IRQ calculations.
+VRC6 (Mapper 24/26) retains compatible CHR-ROM/CIRAM byte sources under all qualified B003 modes, with optional two-page CIRAM backing, CPU2007 buffer history and frozen pattern/nametable/sprite/viewport queries. Unprovided backing remains explicit unknown; these queries do not execute PPU fetches or infer rendering timing.
+Namco 163 (Mapper 19) adds three PRG selectors, CHR-ROM/CIRAM pattern and
+nametable sources, four external RAM protection regions and explicit saturating
+IRQ calculations. Optional 2 KiB CIRAM backing shares physical bytes between
+pattern and nametable windows, including conditional writes, CPU2007 buffer
+history and frozen graphics queries. Missing backing and possible audio-debug
+graphics retain explicit unknown sources. An explicit chip RAM profile adds
+indexed read/write and pointer analysis; sound execution remains unmodeled.
+MMC5 (Mapper 5) adds four PRG modes, explicit external RAM wiring and protection,
+ROM/RAM window changes and source provenance. Static contexts import ROM windows
+only. Its multiplier and ExRAM CPU modes 2/3 retain partial values and sources;
+CHR A/B windows preserve write-time mode and upper-bit latches. Qualified PPU
+events locate CHR sources and derive nametable ExRAM, fill and zero-page values,
+including PPU ExRAM writes. An explicit MMC5 scanline event model adds delayed
+PPU-read detection, supplied M2 idle cycles, pending/enable/status analysis and
+frame-qualified ExRAM CPU writes. An optional MMC5 background model interprets
+caller-qualified fetch sequences for extended attributes and vertical split,
+retaining captured ExRAM bytes, palette indices and compatible CHR offsets.
+CIRAM/CHR RAM byte backing, automatic frame/fetch recognition, PCM/audio/timer
+IRQs, transient pulse timing and sound remain unmodeled.
 For large binaries, raise its startup deadline with
 `REA_GHIDRA_STARTUP_TIMEOUT_MS`.
 For provider selection, see the [CLI guide](docs/cli.md#choose-a-provider).

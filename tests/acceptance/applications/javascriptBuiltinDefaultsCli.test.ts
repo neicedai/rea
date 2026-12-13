@@ -51,7 +51,6 @@ it.each([
       ]),
     );
   },
-  20_000,
 );
 
 it("keeps only direct logical defaults and actual argv elements in the public CLI graph", async () => {
@@ -156,4 +155,4 @@ function shadowed(process) { return process.argv[3]; }`,
       },
     ),
   ).toHaveLength(1);
-}, 20_000);
+});

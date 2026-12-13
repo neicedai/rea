@@ -932,7 +932,8 @@ describe("native DMG command diagnostics", () => {
         run: () =>
           Promise.resolve({
             stdout: "verify stdout",
-            stderr: "hdiutil: verify failed - an unrecognized system failure",
+            stderr:
+              "hdiutil: verify failed - image not recognized\nhdiutil: verify failed - an unrecognized system failure",
             exitCode: 1,
           }),
       },
@@ -974,6 +975,30 @@ describe("native DMG command diagnostics", () => {
     });
   });
 
+  it.each([
+    ["无法识别映像", "format"],
+    ["无效的校验和", "integrity"],
+    ["无此文件或目录", "io"],
+    ["权限被拒绝", "io"],
+  ] as const)(
+    "classifies the observed Chinese verify summary %s and preserves its source text",
+    async (diagnostic, reason) => {
+      await expect(
+        createAttachedReader("/tmp/image.dmg", process.env, undefined, {
+          run: () =>
+            Promise.resolve({
+              stdout: "",
+              stderr: `hdiutil: verify failed - ${diagnostic}\n`,
+              exitCode: 1,
+            }),
+        }),
+      ).rejects.toMatchObject({
+        reason,
+        message: expect.stringContaining(diagnostic),
+      });
+    },
+  );
+
   it("distinguishes child launch and host permission failures", async () => {
     await expect(
       createAttachedReader("/tmp/image.dmg", process.env, undefined, {
@@ -1008,18 +1033,23 @@ describe("native DMG command diagnostics", () => {
 });
 
 describe("native DMG real verification diagnostics", () => {
-  it.skipIf(process.platform !== "darwin")(
-    "classifies a real hdiutil verify refusal as a format failure with captured output",
-    async () => {
+  it
+    .skipIf(process.platform !== "darwin")
+    .each([
+      "invalid.dmg",
+      "invalid.dmg\nhdiutil: verify failed - invalid checksum",
+    ])(
+    "classifies a real hdiutil verify refusal for %j as a format failure with captured output",
+    async (name) => {
       const root = await createTestTempDirectory("rea-invalid-dmg-");
-      const path = join(root, "invalid.dmg");
+      const path = join(root, name);
       await writeFile(path, "This is not a disk image.\n");
       const failure = await createAttachedReader(path, process.env).catch(
         (cause: unknown) => cause,
       );
       expect(failure).toBeInstanceOf(ArtifactReaderFailure);
       if (!(failure instanceof ArtifactReaderFailure)) return;
-      expect(failure.reason).toBe("format");
+      expect(failure.reason, failure.message).toBe("format");
       expect(failure.message).toContain('"command":"/usr/bin/hdiutil"');
       expect(failure.message).toContain('"arguments":["verify"');
       expect(failure.message).toContain('"exitCode":1');
@@ -1038,26 +1068,30 @@ describe("native DMG real verification diagnostics", () => {
       await chmod(unreadablePath, 0);
       try {
         for (const [path, expectedDiagnostic] of [
-          [missingPath, "No such file or directory"],
-          [unreadablePath, "Permission denied"],
+          [missingPath, ["No such file or directory", "无此文件或目录"]],
+          [unreadablePath, ["Permission denied", "权限被拒绝"]],
         ] as const) {
           const failure = await createAttachedReader(path, process.env).catch(
             (cause: unknown) => cause,
           );
           expect(failure).toBeInstanceOf(ArtifactReaderFailure);
           if (!(failure instanceof ArtifactReaderFailure)) continue;
-          expect(failure.reason).toBe("io");
+          expect(failure.reason, failure.message).toBe("io");
           expect(failure.message).toContain('"command":"/usr/bin/hdiutil"');
           expect(failure.message).toContain('"arguments":["verify"');
           expect(failure.message).toContain('"exitCode":1');
           expect(failure.message).toContain('"stdout":""');
-          expect(failure.message).toContain(expectedDiagnostic);
+          expect(
+            expectedDiagnostic.some((text) => failure.message.includes(text)),
+          ).toBe(true);
           expect(failure.cause).toBeInstanceOf(Error);
           if (!(failure.cause instanceof Error)) continue;
           expect(Reflect.get(failure.cause, "code")).toBe(1);
-          expect(Reflect.get(failure.cause, "stderr")).toContain(
-            expectedDiagnostic,
-          );
+          const stderr: unknown = Reflect.get(failure.cause, "stderr");
+          expect(
+            typeof stderr === "string" &&
+              expectedDiagnostic.some((text) => stderr.includes(text)),
+          ).toBe(true);
         }
       } finally {
         await chmod(unreadablePath, 0o600);
@@ -1118,17 +1152,26 @@ describe("native DMG real verification diagnostics", () => {
       );
       expect(failure).toBeInstanceOf(ArtifactReaderFailure);
       if (!(failure instanceof ArtifactReaderFailure)) return;
-      expect(failure.reason).toBe("integrity");
+      expect(failure.reason, failure.message).toBe("integrity");
       expect(failure.message).toContain('"command":"/usr/bin/hdiutil"');
       expect(failure.message).toContain('"arguments":["verify"');
       expect(failure.message).toContain('"exitCode":1');
-      expect(failure.message).toContain("calculated CRC32");
-      expect(failure.message).toContain("expected   CRC32");
-      expect(failure.message).toContain("verify failed - invalid checksum");
+      expect(failure.message).toMatch(
+        /verify failed - (?:invalid checksum|无效的校验和)/u,
+      );
       expect(failure.cause).toBeInstanceOf(Error);
       if (!(failure.cause instanceof Error)) return;
       expect(Reflect.get(failure.cause, "code")).toBe(1);
       expect(Reflect.get(failure.cause, "stderr")).toContain("is INVALID");
+      const stdout: unknown = Reflect.get(failure.cause, "stdout");
+      if (typeof stdout !== "string") throw new Error("Missing CRC32 output");
+      const checksumPairs = [
+        ...stdout.matchAll(
+          /CRC32\s+\$([\da-f]{8})[^\r\n]*?CRC32\s+\$([\da-f]{8})/giu,
+        ),
+      ];
+      expect(checksumPairs.some((match) => match[1] !== match[2])).toBe(true);
+      expect(failure.message).toContain(JSON.stringify(stdout));
     },
     60_000,
   );

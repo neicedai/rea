@@ -4,6 +4,7 @@ import type { ToolContract } from "./toolContractTypes.js";
 import { advertisedInputExamples } from "./advertisedInputExamples.js";
 import { presentInputJsonSchema } from "./inputSchemaPresentation.js";
 import { digestCanonicalValue } from "../domain/canonicalDigest.js";
+import { guardOutputSchemaUnions } from "./guardOutputSchemaUnions.js";
 
 const PROPERTY_DESCRIPTIONS: Readonly<Record<string, string>> = {
   addresses: "Ordered provider-normalized procedure addresses to analyze.",
@@ -72,7 +73,7 @@ export const toolInputSchemaWithMetadata = <Contract extends ToolContract>(
     },
   );
 
-/** Share output definitions and content-bound validator identities on the wire. */
+/** Share output definitions, guarded unions and content-bound validator identities. */
 export const toolOutputSchemaWithMetadata = <Contract extends ToolContract>(
   contract: Contract,
 ): Contract["outputSchema"] =>
@@ -87,10 +88,11 @@ export const toolOutputSchemaWithMetadata = <Contract extends ToolContract>(
       // An explicit ID owns the reference base. Relative external references
       // also depend on that base, so leave those projections unchanged.
       if ("$id" in shared || hasRelativeSchemaReference(shared)) return shared;
+      const guarded = guardOutputSchemaUnions(shared, options.target);
       return {
-        ...shared,
+        ...guarded,
         $id: `urn:rea:tool-output:sha256:${digestCanonicalValue(
-          { target: options.target, schema: shared },
+          { target: options.target, schema: guarded },
           "Tool output schema",
         )}`,
       };

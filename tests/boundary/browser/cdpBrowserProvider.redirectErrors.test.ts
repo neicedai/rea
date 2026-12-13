@@ -1,7 +1,8 @@
+import { inspectAllowedPage } from "../../support/browser/pageCapture.js";
 import { describe, expect, it } from "vitest";
 
 import { CdpBrowserProvider } from "../../../src/browser/CdpBrowserProvider.js";
-import { inspectWebPageInputSchema } from "../../../src/domain/browserObservation.js";
+
 import { startFakeCdpBrowser } from "../../fixtures/fakeCdpBrowser.js";
 import type { FakeOptions } from "../../fixtures/fakeCdpBrowserTypes.js";
 import { trackBrowser } from "./cdpBrowserProvider.support.js";
@@ -9,15 +10,9 @@ import { trackBrowser } from "./cdpBrowserProvider.support.js";
 const inspectNetwork = async (options: FakeOptions) => {
   const browser = await startFakeCdpBrowser(options);
   trackBrowser(browser);
-  const result = await new CdpBrowserProvider().inspectPage(
-    inspectWebPageInputSchema.parse({
-      cdp_endpoint: browser.endpoint,
-      allowed_origins: [browser.allowedOrigin],
-      target_id: "allowed-page",
-      observation_ms: 0,
-      include_json_body_shapes: true,
-    }),
-  );
+  const result = await inspectAllowedPage(new CdpBrowserProvider(), browser, {
+    include_json_body_shapes: true,
+  });
   if (!result.ok) throw result.error;
   return { browser, inspection: result.value };
 };

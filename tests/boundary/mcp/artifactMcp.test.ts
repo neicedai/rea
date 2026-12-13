@@ -1,3 +1,4 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
 import { parseEvidence } from "../../../src/domain/evidence.js";
 import { ok as resultOk } from "../../../src/domain/result.js";
@@ -54,13 +55,12 @@ it.each([
     }
 
     const session = createTestBinarySession(new ArtifactProvider(process.env));
-    const server = createServer({ kind: "session", session });
-    const client = new Client({ name: "asar-integrity-test", version: "1" });
-    const [clientTransport, serverTransport] =
-      InMemoryTransport.createLinkedPair();
+    const { client, close: closeMcp } = await createApplicationMcpHarness({
+      session,
+      identity: { name: "asar-integrity-test", version: "1" },
+    });
+
     try {
-      await server.connect(serverTransport);
-      await client.connect(clientTransport);
       const opened = await client.callTool({
         name: "open_binary",
         arguments: { path: archive },
@@ -88,11 +88,7 @@ it.each([
         },
       });
     } finally {
-      await Promise.allSettled([
-        client.close(),
-        server.close(),
-        session.close(),
-      ]);
+      await closeMcp();
     }
   },
   20_000,
@@ -228,13 +224,12 @@ it("records an explicitly continued mismatch, preserves verified siblings, and n
   await writeFile(archive, bytes);
 
   const session = createTestBinarySession(new ArtifactProvider(process.env));
-  const server = createServer({ kind: "session", session });
-  const client = new Client({ name: "asar-continue-test", version: "1" });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
+  const { client, close: closeMcp } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "asar-continue-test", version: "1" },
+  });
+
   try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
     await client.callTool({
       name: "open_binary",
       arguments: { path: archive },
@@ -319,7 +314,7 @@ it("records an explicitly continued mismatch, preserves verified siblings, and n
       ]),
     });
   } finally {
-    await Promise.allSettled([client.close(), server.close(), session.close()]);
+    await closeMcp();
   }
 });
 
@@ -329,16 +324,15 @@ it("rejects inline artifact Evidence whose content does not match its ID", async
     execute: () => Promise.resolve(observed(null)),
     close: () => Promise.resolve(resultOk(null)),
   }));
-  const server = createServer({ kind: "session", session });
-  const client = new Client({
-    name: "artifact-authority-test",
-    version: "1",
+  const { client, close: closeMcp } = await createApplicationMcpHarness({
+    session,
+    identity: {
+      name: "artifact-authority-test",
+      version: "1",
+    },
   });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
+
   try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
     const result = await client.callTool({
       name: "compare_artifacts",
       arguments: {
@@ -357,7 +351,7 @@ it("rejects inline artifact Evidence whose content does not match its ID", async
       session.evidenceById(ARTIFACT_COMPARISON_EXAMPLE.right.evidence_id),
     ).toBeUndefined();
   } finally {
-    await Promise.allSettled([client.close(), server.close(), session.close()]);
+    await closeMcp();
   }
 });
 
@@ -367,16 +361,15 @@ it("compares inline inventory Evidence without prior session calls", async () =>
     execute: () => Promise.resolve(observed(null)),
     close: () => Promise.resolve(resultOk(null)),
   }));
-  const server = createServer({ kind: "session", session });
-  const client = new Client({
-    name: "artifact-ownership-test",
-    version: "1",
+  const { client, close: closeMcp } = await createApplicationMcpHarness({
+    session,
+    identity: {
+      name: "artifact-ownership-test",
+      version: "1",
+    },
   });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
+
   try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
     const result = await client.callTool({
       name: "compare_artifacts",
       arguments: ARTIFACT_COMPARISON_EXAMPLE,
@@ -396,7 +389,7 @@ it("compares inline inventory Evidence without prior session calls", async () =>
       session.evidenceById(ARTIFACT_COMPARISON_EXAMPLE.right.evidence_id),
     ).toBeDefined();
   } finally {
-    await Promise.allSettled([client.close(), server.close(), session.close()]);
+    await closeMcp();
   }
 });
 
@@ -414,13 +407,12 @@ it("returns full artifact graphs inline and compares changed inventories", async
   );
   await writeFile(changedArchive, await changedWriter.close());
   const session = createTestBinarySession(new ArtifactProvider(process.env));
-  const server = createServer({ kind: "session", session });
-  const client = new Client({ name: "artifact-mcp-test", version: "1" });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
+  const { client, close: closeMcp } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "artifact-mcp-test", version: "1" },
+  });
+
   try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
     const opened = await client.callTool({
       name: "open_binary",
       arguments: { path: archive },
@@ -531,7 +523,7 @@ it("returns full artifact graphs inline and compares changed inventories", async
       },
     });
   } finally {
-    await Promise.allSettled([client.close(), server.close(), session.close()]);
+    await closeMcp();
   }
 });
 

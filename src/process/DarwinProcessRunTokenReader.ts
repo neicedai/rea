@@ -6,9 +6,11 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 import { safeParseJson } from "../domain/safeJson.js";
+import { AnalysisOutputError } from "../domain/analysisErrorCore.js";
 import { execFileOutput } from "./ExecFileOutput.js";
 import type {
   ProcessIdentityObservation,
+  ProcessOwnershipBaseline,
   ProcessRunTokenObservation,
   ProcessTableEntry,
 } from "./ProcessOwnership.js";
@@ -49,6 +51,31 @@ const identityResponseSchema = z.strictObject({
     ]),
   ),
 });
+const baselineResponseSchema = identityResponseSchema.extend({
+  failure: z.string().min(1).optional(),
+});
+const metadataResponseSchema = z.strictObject({
+  results: z.array(
+    z.strictObject({
+      pid: z.number().int().positive().max(0x7fffffff),
+      parent_pid: z.number().int().nonnegative().max(0x7fffffff),
+      process_group_id: z.number().int().nonnegative().max(0x7fffffff),
+      uid: z.number().int().nonnegative().max(0xffffffff),
+      status: z.number().int().min(-128).max(127),
+    }),
+  ),
+  failure: z.string().min(1).optional(),
+});
+
+const invalidResponse = (
+  message: string,
+  output: { readonly stdout: string; readonly stderr: string },
+  cause?: unknown,
+) =>
+  new AnalysisOutputError("inspect_process_ownership", message, {
+    capturedOutput: { ...output, truncated: false },
+    ...(cause === undefined ? {} : { cause }),
+  });
 
 const sourceFiles = [
   fileURLToPath(
@@ -260,39 +287,57 @@ export const createDarwinProcessRunTokenReader = (
     }
   };
 
+  const query = async <Value>(
+    arguments_: readonly string[],
+    schema: z.ZodType<Value>,
+    description: string,
+    signal?: AbortSignal,
+  ) => {
+    signal?.throwIfAborted();
+    const binary = await compile(signal);
+    const output = await execFileOutput(binary, arguments_, {
+      timeout: 15_000,
+      stopSignal: "SIGKILL",
+      ...(signal === undefined ? {} : { signal }),
+    });
+    signal?.throwIfAborted();
+    const decoded = safeParseJson(output.stdout);
+    if (!decoded.ok)
+      throw invalidResponse(
+        `${description} returned invalid JSON: ${decoded.error}`,
+        output,
+        decoded.cause,
+      );
+    const parsed = schema.safeParse(decoded.value);
+    if (!parsed.success)
+      throw invalidResponse(
+        `${description} returned an invalid response`,
+        output,
+        parsed.error,
+      );
+    return { data: parsed.data, output };
+  };
+
   const read = async (
     processes: readonly ProcessTableEntry[],
     signal?: AbortSignal,
   ): Promise<ReadonlyMap<number, ProcessRunTokenObservation>> => {
     signal?.throwIfAborted();
     if (processes.length === 0) return new Map();
-    const binary = await compile(signal);
     const pids = processes.map(({ pid }) => String(pid));
-    const { stdout } = await execFileOutput(binary, pids, {
-      timeout: 15_000,
-      ...(signal === undefined ? {} : { signal }),
-    });
-    signal?.throwIfAborted();
-    const decoded = safeParseJson(stdout);
-    if (!decoded.ok)
-      throw new Error(
-        `macOS process token helper returned invalid JSON: ${decoded.error}`,
-        { cause: decoded.cause },
-      );
-    const parsed = responseSchema.safeParse(decoded.value);
-    if (!parsed.success)
-      throw new Error(
-        "macOS process token helper returned an invalid response",
-        {
-          cause: parsed.error,
-        },
-      );
+    const { data, output } = await query(
+      pids,
+      responseSchema,
+      "macOS process token helper",
+      signal,
+    );
     const requested = new Set(processes.map(({ pid }) => pid));
     const observations = new Map<number, ProcessRunTokenObservation>();
-    for (const result of parsed.data.results) {
+    for (const result of data.results) {
       if (!requested.has(result.pid) || observations.has(result.pid))
-        throw new Error(
+        throw invalidResponse(
           "macOS process token helper returned an unexpected PID set",
+          output,
         );
       observations.set(
         result.pid,
@@ -306,8 +351,9 @@ export const createDarwinProcessRunTokenReader = (
       );
     }
     if (observations.size !== requested.size)
-      throw new Error(
+      throw invalidResponse(
         "macOS process token helper returned an incomplete PID set",
+        output,
       );
     return observations;
   };
@@ -316,33 +362,22 @@ export const createDarwinProcessRunTokenReader = (
     processes: readonly ProcessTableEntry[],
     signal?: AbortSignal,
   ): Promise<ReadonlyMap<number, ProcessIdentityObservation>> => {
+    signal?.throwIfAborted();
     if (processes.length === 0) return new Map();
-    const binary = await compile(signal);
     const pids = processes.map(({ pid }) => String(pid));
-    const { stdout } = await execFileOutput(binary, ["--identities", ...pids], {
-      timeout: 15_000,
-      ...(signal === undefined ? {} : { signal }),
-    });
-    const decoded = safeParseJson(stdout);
-    if (!decoded.ok)
-      throw new Error(
-        `macOS process identity helper returned invalid JSON: ${decoded.error}`,
-        { cause: decoded.cause },
-      );
-    const parsed = identityResponseSchema.safeParse(decoded.value);
-    if (!parsed.success)
-      throw new Error(
-        "macOS process identity helper returned an invalid response",
-        {
-          cause: parsed.error,
-        },
-      );
+    const { data, output } = await query(
+      ["--identities", ...pids],
+      identityResponseSchema,
+      "macOS process identity helper",
+      signal,
+    );
     const requested = new Set(processes.map(({ pid }) => pid));
     const observations = new Map<number, ProcessIdentityObservation>();
-    for (const result of parsed.data.results) {
+    for (const result of data.results) {
       if (!requested.has(result.pid) || observations.has(result.pid))
-        throw new Error(
+        throw invalidResponse(
           "macOS process identity helper returned an unexpected PID set",
+          output,
         );
       observations.set(
         result.pid,
@@ -352,10 +387,89 @@ export const createDarwinProcessRunTokenReader = (
       );
     }
     if (observations.size !== requested.size)
-      throw new Error(
+      throw invalidResponse(
         "macOS process identity helper returned an incomplete PID set",
+        output,
       );
     return observations;
+  };
+
+  const baseline = async (
+    signal?: AbortSignal,
+  ): Promise<ProcessOwnershipBaseline> => {
+    signal?.throwIfAborted();
+    const { data, output } = await query(
+      ["--baseline"],
+      baselineResponseSchema,
+      "macOS process identity baseline",
+      signal,
+    );
+    if (data.failure !== undefined)
+      throw invalidResponse(
+        `macOS process identity snapshot failed: ${data.failure}`,
+        output,
+      );
+    const identities = new Map<number, string>();
+    for (const result of data.results) {
+      if (identities.has(result.pid))
+        throw invalidResponse(
+          "macOS process identity baseline returned a duplicate PID",
+          output,
+        );
+      if (result.state !== "readable")
+        throw invalidResponse(
+          `process identity snapshot is unavailable for PID ${String(result.pid)}: ${result.reason}`,
+          output,
+        );
+      identities.set(result.pid, result.identity);
+    }
+    if (!identities.has(process.pid))
+      throw invalidResponse(
+        "macOS process identity baseline omitted REA's current process",
+        output,
+      );
+    return [...identities].map(([pid, identity]) => ({ pid, identity }));
+  };
+
+  const processes = async (
+    signal?: AbortSignal,
+  ): Promise<readonly ProcessTableEntry[]> => {
+    const { data, output } = await query(
+      ["--metadata"],
+      metadataResponseSchema,
+      "macOS process metadata snapshot",
+      signal,
+    );
+    if (data.failure !== undefined)
+      throw invalidResponse(
+        `macOS process metadata snapshot failed: ${data.failure}`,
+        output,
+      );
+    const seen = new Set<number>();
+    const entries: ProcessTableEntry[] = [];
+    for (const result of data.results) {
+      if (seen.has(result.pid))
+        throw invalidResponse(
+          "macOS process metadata snapshot returned a duplicate PID",
+          output,
+        );
+      seen.add(result.pid);
+      entries.push({
+        pid: result.pid,
+        parentPid: result.parent_pid,
+        processGroupId: result.process_group_id,
+        uid: result.uid,
+        // BSD SZOMB is 5; other p_stat values remain source values, not ps flags.
+        state: result.status === 5 ? "Z" : `bsd:${String(result.status)}`,
+        command: null,
+      });
+    }
+    if (!seen.has(process.pid))
+      throw invalidResponse(
+        "macOS process metadata snapshot omitted REA's current process",
+        output,
+      );
+    return entries;
   };
 
   const close = (): Promise<void> => {
@@ -377,5 +491,5 @@ export const createDarwinProcessRunTokenReader = (
     return closePromise;
   };
 
-  return { read, identities, prepare: compile, close };
+  return { read, identities, baseline, processes, prepare: compile, close };
 };

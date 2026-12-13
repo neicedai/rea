@@ -1,3 +1,4 @@
+import { expectClientUnchanged } from "../../support/clientConfiguration.js";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
@@ -101,9 +102,7 @@ describe("Qwen Code client lifecycle", () => {
         rea: { command: "npx", args: command.slice(1) },
       },
     });
-    expect(await configureClientConfiguration(client, {}, command)).toEqual({
-      status: "unchanged",
-    });
+    await expectClientUnchanged(client, {}, command);
     expect((await systemUninstallHost(home).removeClient(client)).status).toBe(
       "removed",
     );

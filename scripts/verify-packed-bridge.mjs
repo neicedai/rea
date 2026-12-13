@@ -5,10 +5,15 @@ import { promisify } from "node:util";
 const exec = promisify(execFile);
 const packedHopperBridge = "package/bridge/hopper_bridge.py";
 const packedGhidraBridge = "package/bridge/ghidra/ReaGhidraBridge.java";
+const packedNesPreparation = "package/bridge/ghidra/ReaGhidraPrepareNes.java";
 
 /** Check shipped bridge files; real-provider lanes verify runtime behavior. */
 export async function verifyPackedBridge({ workspace, tarball, packedFiles }) {
-  for (const path of [packedHopperBridge, packedGhidraBridge]) {
+  for (const path of [
+    packedHopperBridge,
+    packedGhidraBridge,
+    packedNesPreparation,
+  ]) {
     if (!packedFiles.includes(path)) throw new Error(`package omitted ${path}`);
   }
   await exec("tar", ["-xf", tarball, "-C", workspace]);

@@ -1,12 +1,13 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
 import { ok as resultOk } from "../../../src/domain/result.js";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+
 import { describe, expect, it } from "vitest";
 
 import { completeReconstructionCoverageData } from "../../../src/domain/reconstructionCoverage.fixture.js";
 import { createReconstructionCoverageData } from "../../../src/domain/reconstructionCoverage.js";
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { observed } from "../../fixtures/analysisExecution.js";
 
 describe("reconstruction coverage MCP", () => {
@@ -15,13 +16,12 @@ describe("reconstruction coverage MCP", () => {
       execute: () => Promise.resolve(observed(null)),
       close: () => Promise.resolve(resultOk(null)),
     }));
-    const server = createServer({ kind: "session", session });
-    const client = new Client({ name: "coverage-mcp-test", version: "1" });
-    const [clientTransport, serverTransport] =
-      InMemoryTransport.createLinkedPair();
+    const { client, close: closeMcp } = await createApplicationMcpHarness({
+      session,
+      identity: { name: "coverage-mcp-test", version: "1" },
+    });
+
     try {
-      await server.connect(serverTransport);
-      await client.connect(clientTransport);
       const boundaryId = "replacement.cli";
       const result = await client.callTool({
         name: "evaluate_reconstruction_coverage",
@@ -59,9 +59,7 @@ describe("reconstruction coverage MCP", () => {
         },
       });
     } finally {
-      await client.close();
-      await server.close();
-      await session.close();
+      await closeMcp();
     }
   });
 });

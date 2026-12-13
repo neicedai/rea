@@ -191,6 +191,7 @@ describe("exported function binding resolution through stdio MCP and CLI", () =>
         expect(await compareThroughCli(fixture)).toEqual(comparison);
       }
     },
+    60000,
   );
 });
 

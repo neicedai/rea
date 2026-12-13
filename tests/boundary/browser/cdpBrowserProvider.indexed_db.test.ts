@@ -1,7 +1,8 @@
+import { inspectAllowedPage } from "../../support/browser/pageCapture.js";
 import { expect, it } from "vitest";
 
 import { CdpBrowserProvider } from "../../../src/browser/CdpBrowserProvider.js";
-import { inspectWebPageInputSchema } from "../../../src/domain/browserObservation.js";
+
 import { startFakeCdpBrowser } from "../../fixtures/fakeCdpBrowser.js";
 import { trackBrowser } from "./cdpBrowserProvider.support.js";
 
@@ -10,16 +11,10 @@ it.each([false, true])(
   async (dateKeys) => {
     const browser = await startFakeCdpBrowser({ indexedDbDateKeys: dateKeys });
     trackBrowser(browser);
-    const result = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-        include_storage_keys: true,
-        include_storage_fingerprints: true,
-      }),
-    );
+    const result = await inspectAllowedPage(new CdpBrowserProvider(), browser, {
+      include_storage_keys: true,
+      include_storage_fingerprints: true,
+    });
     if (!result.ok) throw result.error;
 
     const requests = browser.commands.filter(

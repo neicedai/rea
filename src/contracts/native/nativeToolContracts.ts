@@ -11,6 +11,7 @@ import { jsonValueSchema } from "../../domain/jsonValue.js";
 import { localPathStringSchema } from "../../domain/localPath.js";
 import { toolContractMetadata } from "../toolEffects.js";
 import { requireOutputSchema } from "../toolOutputSchemaPrimitives.js";
+import { swiftSymbolsSchema } from "../../domain/native/swiftSymbols.js";
 
 const examples: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   inspect_macho: {},
@@ -63,17 +64,6 @@ const native = <Name extends string, Schema extends z.ZodObject>(
     ],
   } satisfies ToolContract<Name, typeof strictInputSchema, typeof outputSchema>;
 };
-
-/** Ordered single-line symbols; `swift-demangle` ends each result with LF. */
-export const swiftSymbolsSchema = z
-  .array(
-    z
-      .string()
-      .min(1)
-      .regex(/^[^\n]*$/u, "Each Swift symbol must be one line.")
-      .regex(/^[^\x00]*$/u, "Swift symbols cannot contain NUL."),
-  )
-  .min(1);
 
 /** Provider-neutral semantic operations backed initially by macOS utilities. */
 export const NATIVE_TOOL_CONTRACTS = [

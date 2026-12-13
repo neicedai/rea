@@ -16,6 +16,8 @@ import {
 } from "../filesystem/RegularFile.js";
 import { AnalysisCancelledError } from "../domain/analysisErrorCore.js";
 import type { BinaryTarget } from "../domain/binaryTargetTypes.js";
+import { nesPrgViewsSchema, type NesPrgView } from "../domain/nesPrgViews.js";
+import { hasNesSignature } from "../domain/nes.js";
 import { err, ok, type Result } from "../domain/result.js";
 import { readMipsElfAbiFlags } from "./MipsElfAbiFlags.js";
 import {
@@ -45,6 +47,7 @@ export interface BinaryTargetResolverOptions {
   readonly targetKind?: BinaryTarget["kind"];
   readonly formatHint?: ExecutableFormatHint;
   readonly signal?: AbortSignal;
+  readonly nesPrgViews?: readonly NesPrgView[];
 }
 
 /**
@@ -64,6 +67,29 @@ export const parseBinaryTarget = async (
   const candidate = isAbsolute(input) ? input : resolve(cwd, input);
   try {
     throwIfTargetResolutionCancelled(signal);
+    const parsedViews =
+      options.nesPrgViews === undefined
+        ? undefined
+        : nesPrgViewsSchema.safeParse(options.nesPrgViews);
+    if (parsedViews !== undefined && !parsedViews.success)
+      return err(
+        new BinaryTargetError(
+          candidate,
+          `Invalid NES PRG views: ${parsedViews.error.message}`,
+        ),
+      );
+    const nesPrgViews = parsedViews?.data;
+    if (
+      nesPrgViews !== undefined &&
+      (formatHint !== undefined ||
+        (targetKind !== undefined && targetKind !== "executable"))
+    )
+      return err(
+        new BinaryTargetError(
+          candidate,
+          "NES PRG views require a header-detected NES executable target",
+        ),
+      );
     await access(candidate, constants.R_OK);
     throwIfTargetResolutionCancelled(signal);
     const canonical = await realpath(candidate);
@@ -82,6 +108,18 @@ export const parseBinaryTarget = async (
       throwIfTargetResolutionCancelled(signal);
       const metadata = await handle.stat();
       throwIfTargetResolutionCancelled(signal);
+      const signature = Buffer.alloc(8);
+      const observed = await handle.read(signature, 0, signature.length, 0);
+      throwIfTargetResolutionCancelled(signal);
+      const magic = signature.subarray(0, observed.bytesRead);
+      const nesSignature = hasNesSignature(magic);
+      if (nesPrgViews !== undefined && !nesSignature)
+        return err(
+          new BinaryTargetError(
+            path,
+            "NES PRG views require a header-detected NES executable target",
+          ),
+        );
       if (formatHint === "dos-com") {
         if (targetKind !== undefined && targetKind !== "executable")
           return err(
@@ -104,7 +142,9 @@ export const parseBinaryTarget = async (
       }
       if (
         targetKind === "database" ||
-        (targetKind === undefined && path.toLowerCase().endsWith(".hop"))
+        (targetKind === undefined &&
+          !nesSignature &&
+          path.toLowerCase().endsWith(".hop"))
       )
         return ok({
           path,
@@ -113,7 +153,9 @@ export const parseBinaryTarget = async (
           kind: "database",
           format: "analysis-database",
         });
-      const artifactFormat = await detectArtifactFormat(path, handle, signal);
+      const artifactFormat = !nesSignature
+        ? await detectArtifactFormat(path, handle, magic, signal)
+        : undefined;
       if (artifactFormat !== undefined) {
         const identity = {
           path,
@@ -130,6 +172,32 @@ export const parseBinaryTarget = async (
         signal,
       );
       if (!detected.ok) return err(new BinaryTargetError(path, detected.error));
+      if (nesPrgViews !== undefined) {
+        const nesTarget = detected.value;
+        if (nesTarget.format !== "nes")
+          return err(
+            new BinaryTargetError(
+              path,
+              "NES PRG views require a header-detected NES executable target",
+            ),
+          );
+        if (nesPrgViews.some((view) => view.mapper !== nesTarget.nes.mapper))
+          return err(
+            new BinaryTargetError(
+              path,
+              "NES PRG view mapper does not match the cartridge header",
+            ),
+          );
+        return ok({
+          path,
+          sourcePath: process.platform === "win32" ? candidate : canonical,
+          ...bundle,
+          sha256: await sha256Handle(handle, path, metadata, signal),
+          kind: "executable",
+          ...nesTarget,
+          nesPrgViews,
+        });
+      }
       return ok({
         path,
         sourcePath: process.platform === "win32" ? candidate : canonical,
@@ -189,27 +257,31 @@ const throwIfTargetResolutionCancelled = (signal?: AbortSignal): void => {
 const detectArtifactFormat = async (
   path: string,
   handle: FileHandle,
+  magic: Buffer,
   signal?: AbortSignal,
 ): Promise<
   | Exclude<
       BinaryTarget["format"],
-      "analysis-database" | "mach-o" | "elf" | "pe" | "dos-mz" | "dos-com"
+      | "analysis-database"
+      | "mach-o"
+      | "elf"
+      | "pe"
+      | "dos-mz"
+      | "dos-com"
+      | "nes"
     >
   | undefined
 > => {
   throwIfTargetResolutionCancelled(signal);
   const lower = path.toLowerCase();
-  const magic = Buffer.alloc(8);
-  const observed = await handle.read(magic, 0, magic.length, 0);
-  throwIfTargetResolutionCancelled(signal);
-  if (hasZipSignature(magic.subarray(0, observed.bytesRead))) {
+  if (hasZipSignature(magic)) {
     return zipPackageFormatForPath(lower) ?? "zip";
   }
   const named = namedArtifactFormat(lower);
   if (named !== undefined) return named;
   if (
     lower.endsWith(".pkg") &&
-    observed.bytesRead >= 4 &&
+    magic.length >= 4 &&
     magic.subarray(0, 4).toString("ascii") === "xar!"
   )
     return "pkg";
@@ -240,7 +312,7 @@ const namedArtifactFormat = (
 const isArchiveFormat = (
   format: Exclude<
     BinaryTarget["format"],
-    "analysis-database" | "mach-o" | "elf" | "pe" | "dos-mz" | "dos-com"
+    "analysis-database" | "mach-o" | "elf" | "pe" | "dos-mz" | "dos-com" | "nes"
   >,
 ): format is Extract<BinaryTarget, { kind: "archive" }>["format"] =>
   ["zip", "ipa", "apk", "msix", "appx", "asar", "dmg", "pkg"].includes(format);

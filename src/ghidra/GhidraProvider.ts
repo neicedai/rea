@@ -38,12 +38,12 @@ import {
   readGhidraLanguageCatalog,
 } from "./GhidraLanguageCatalog.js";
 import { ghidraMipsUnsupportedReason } from "./GhidraMipsProfile.js";
+import { ghidraNesUnsupportedReason } from "./GhidraNesProfile.js";
 import { resolveGhidraExtensions } from "./extensions/GhidraExtensions.js";
 import {
   CAPABILITIES,
   windowsP0Capabilities,
   GHIDRA_PROVIDER_IDENTITY,
-  GHIDRA_OPERATIONS,
 } from "./GhidraProviderCapabilities.js";
 import {
   createGhidraProviderClient,
@@ -139,6 +139,9 @@ export class GhidraProvider implements AnalysisProviderCandidate {
           : null,
       executable_role: target.executableRole ?? null,
       managed: target.managed ?? null,
+      ...(target.format === "nes"
+        ? { nes_rom: jsonValueSchema.parse(target.nes) }
+        : {}),
     };
     if (target.kind !== "executable")
       return {
@@ -149,6 +152,17 @@ export class GhidraProvider implements AnalysisProviderCandidate {
       };
     if (hostPlatform === "win32")
       return inspectWindowsP0TargetSupport(target, diagnostics);
+    if (target.format === "nes") {
+      const reason = ghidraNesUnsupportedReason(target);
+      return reason === null
+        ? { status: "supported", code: null, reason: null, diagnostics }
+        : {
+            status: "unsupported",
+            code: "target_format_unsupported",
+            reason,
+            diagnostics,
+          };
+    }
     const mipsReason = ghidraMipsUnsupportedReason(target);
     if (mipsReason !== null)
       return {

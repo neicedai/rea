@@ -18,10 +18,34 @@ struct ProcessIdentityObservation: Encodable {
 private struct ProcessMetadata {
   let identity: String
   let pointerSize: Int
+  let parentPid: Int32
+  let processGroupId: Int32
+  let uid: UInt32
+  let status: Int8
+
+  var live: Bool { status != Int8(SZOMB) }
 }
 
 struct ProcessSnapshot {
   fileprivate let metadata: [Int32: ProcessMetadata]
+  let failure: String?
+}
+
+struct ProcessIdentityBaseline: Encodable {
+  let results: [ProcessIdentityObservation]
+  let failure: String?
+}
+
+struct ProcessTableObservation: Encodable {
+  let pid: Int32
+  let parent_pid: Int32
+  let process_group_id: Int32
+  let uid: UInt32
+  let status: Int8
+}
+
+struct ProcessTableSnapshot: Encodable {
+  let results: [ProcessTableObservation]
   let failure: String?
 }
 
@@ -64,26 +88,61 @@ func readProcessSnapshot(
       if failure == ENOMEM { continue }
       return ProcessSnapshot(metadata: [:], failure: "process_table_failed_\(failure)")
     }
-    guard size % MemoryLayout<kinfo_proc>.stride == 0 else {
-      return ProcessSnapshot(metadata: [:], failure: "process_table_failed_\(errno)")
+    guard size >= 0,
+          size <= processes.count * MemoryLayout<kinfo_proc>.stride,
+          size % MemoryLayout<kinfo_proc>.stride == 0 else {
+      return ProcessSnapshot(metadata: [:], failure: "process_table_invalid_size")
     }
     let processCount = size / MemoryLayout<kinfo_proc>.stride
-    let metadata = Dictionary(
-      processes.prefix(processCount).map { process in
-        let start = process.kp_proc.p_starttime
-        return (
-          process.kp_proc.p_pid,
-          ProcessMetadata(
-            identity: "\(start.tv_sec):\(start.tv_usec)",
-            pointerSize: process.kp_proc.p_flag & P_LP64 != 0 ? 8 : 4
-          )
-        )
-      },
-      uniquingKeysWith: { first, _ in first }
-    )
+    var metadata: [Int32: ProcessMetadata] = [:]
+    for process in processes.prefix(processCount) {
+      let pid = process.kp_proc.p_pid
+      guard metadata[pid] == nil else {
+        return ProcessSnapshot(metadata: [:], failure: "process_table_duplicate_pid")
+      }
+      let start = process.kp_proc.p_starttime
+      metadata[pid] = ProcessMetadata(
+        identity: "\(start.tv_sec):\(start.tv_usec)",
+        pointerSize: process.kp_proc.p_flag & P_LP64 != 0 ? 8 : 4,
+        parentPid: process.kp_eproc.e_ppid,
+        processGroupId: process.kp_eproc.e_pgid,
+        uid: process.kp_eproc.e_ucred.cr_uid,
+        status: process.kp_proc.p_stat
+      )
+    }
     return ProcessSnapshot(metadata: metadata, failure: nil)
   }
   return ProcessSnapshot(metadata: [:], failure: "process_table_failed_\(ENOMEM)")
+}
+
+func readProcessTable(snapshot: ProcessSnapshot? = nil) -> ProcessTableSnapshot {
+  let observed = snapshot ?? readProcessSnapshot()
+  guard observed.failure == nil else {
+    return ProcessTableSnapshot(results: [], failure: observed.failure)
+  }
+  let results = observed.metadata.keys.sorted().compactMap { pid -> ProcessTableObservation? in
+    guard pid > 0, let process = observed.metadata[pid] else { return nil }
+    return ProcessTableObservation(
+      pid: pid,
+      parent_pid: process.parentPid,
+      process_group_id: process.processGroupId,
+      uid: process.uid,
+      status: process.status
+    )
+  }
+  return ProcessTableSnapshot(results: results, failure: nil)
+}
+
+func readProcessIdentityBaseline(snapshot: ProcessSnapshot? = nil) -> ProcessIdentityBaseline {
+  let observed = snapshot ?? readProcessSnapshot()
+  guard observed.failure == nil else {
+    return ProcessIdentityBaseline(results: [], failure: observed.failure)
+  }
+  let results = observed.metadata.keys.sorted().compactMap { pid -> ProcessIdentityObservation? in
+    guard pid > 0, let process = observed.metadata[pid], process.live else { return nil }
+    return ProcessIdentityObservation(pid: pid, state: "readable", identity: process.identity, reason: nil)
+  }
+  return ProcessIdentityBaseline(results: results, failure: nil)
 }
 
 func readProcessIdentities(pids: [Int32]) -> [ProcessIdentityObservation] {

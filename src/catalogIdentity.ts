@@ -23,12 +23,16 @@ const createToolCatalog = () =>
       type: "object",
       ...z.toJSONSchema(contract.inputSchema, {
         unrepresentable: "any",
+        // Shared contract graphs must remain shared: expanding every reuse can
+        // exceed the runtime's string limit before identity is computed.
+        reused: "ref",
       }),
     },
     output_schema: {
       type: "object",
       ...z.toJSONSchema(contract.outputSchema, {
         unrepresentable: "any",
+        reused: "ref",
       }),
     },
   }));

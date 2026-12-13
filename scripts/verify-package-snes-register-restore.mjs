@@ -1,0 +1,182 @@
+import { verifySnesRegisterFlow } from "./lib/snes-register-flow.mjs";
+const profiles = [
+  {
+    name: "native-balanced-loop",
+    reg: "x",
+    loop: true,
+    unbalanced: true,
+    middle: [0xda, 0xa2, 0x40, 0xfa, 0x80, 0xfa],
+  },
+  {
+    name: "native-d-before-save",
+    reg: "d",
+    value: true,
+    word: true,
+    before_save_alias: true,
+    interrupt: true,
+    handler: [0x0b, 0xc2, 0x20, 0xa9, 0x40, 0, 0x5b, 0x2b, 0xe2, 0x20, 0x40],
+  },
+  {
+    name: "native-d-saved",
+    reg: "d",
+    value: true,
+    word: true,
+    interrupt: true,
+    handler: [0x0b, 0xc2, 0x20, 0xa9, 0x40, 0, 0x5b, 0x2b, 0xe2, 0x20, 0x40],
+  },
+  {
+    name: "native-dbr-saved",
+    reg: "dbr",
+    value: true,
+    interrupt: true,
+    handler: [0x8b, 0xa9, 0x40, 0x48, 0xab, 0xab, 0x40],
+  },
+  {
+    name: "native-opaque-saved",
+    reg: "x",
+    opaque: true,
+    interrupt: true,
+    handler: [0xda, 0xa2, 0x40, 0xfa, 0x40],
+  },
+  {
+    name: "emulation-opaque-saved",
+    reg: "x",
+    opaque: true,
+    emu: true,
+    interrupt: true,
+    handler: [0xda, 0xa2, 0x40, 0xfa, 0x40],
+  },
+  {
+    name: "native-x-saved",
+    reg: "x",
+    interrupt: true,
+    handler: [0xda, 0xa2, 0x40, 0xfa, 0x40],
+  },
+  {
+    name: "emulation-y-saved",
+    reg: "y",
+    emu: true,
+    interrupt: true,
+    kind: "irq",
+    handler: [0x5a, 0xa0, 0x40, 0x7a, 0x40],
+  },
+  {
+    name: "native-a-saved",
+    reg: "a",
+    interrupt: true,
+    handler: [0x48, 0xa9, 0x40, 0x68, 0x40],
+  },
+  {
+    name: "native-value-saved",
+    reg: "a",
+    value: true,
+    interrupt: true,
+    handler: [0x48, 0xa9, 8, 0x68, 0x40],
+  },
+  {
+    name: "native-word-saved",
+    reg: "x",
+    word: true,
+    interrupt: true,
+    handler: [0xda, 0xa2, 0x40, 0, 0xfa, 0x40],
+  },
+  {
+    name: "native-mixed-saved",
+    reg: "x",
+    interrupt: true,
+    handler: [
+      0xda, 0x5a, 0x48, 0xa9, 0x40, 0xa2, 0x40, 0xa0, 0x40, 0x68, 0x7a, 0xfa,
+      0x40,
+    ],
+  },
+  { name: "php-x-saved", reg: "x", middle: [0xda, 0xa2, 0x40, 0xfa] },
+  { name: "php-a-saved", reg: "a", middle: [0x48, 0xa9, 0x40, 0x68] },
+  {
+    name: "native-saved-reload",
+    reg: "x",
+    lost: true,
+    interrupt: true,
+    handler: [0xda, 0xa2, 0x40, 0xfa, 0xae, 0x40, 0x21, 0x40],
+  },
+  {
+    name: "native-saved-truncated",
+    reg: "x",
+    word: true,
+    relation_reg: null,
+    relation_bytes: { low: "x_low", high: null },
+    interrupt: true,
+    handler: [0xe2, 0x10, 0xda, 0xa2, 0x40, 0xfa, 0x40],
+  },
+  {
+    name: "native-saved-unrelated",
+    reg: "x",
+    lost: true,
+    interrupt: true,
+    handler: [0xaf, 0x40, 0x21, 0, 0x48, 0xa2, 0x40, 0xfa, 0x40],
+  },
+  {
+    name: "native-transfer-saved",
+    reg: "x",
+    interrupt: true,
+    handler: [0x8a, 0x48, 0xa2, 0x40, 0x68, 0xaa, 0x40],
+  },
+  {
+    name: "emulation-transfer-saved",
+    reg: "y",
+    emu: true,
+    interrupt: true,
+    handler: [0x98, 0x48, 0xa0, 0x40, 0x68, 0xa8, 0x40],
+  },
+  {
+    name: "native-transfer-truncated",
+    reg: "x",
+    word: true,
+    lost: true,
+    relation_reg: null,
+    relation_bytes: { low: "x_low", high: null },
+    interrupt: true,
+    handler: [0x8a, 0x48, 0xa2, 0x40, 0, 0x68, 0xaa, 0x40],
+  },
+  {
+    name: "native-transfer-wide",
+    reg: "x",
+    word: true,
+    interrupt: true,
+    handler: [0xc2, 0x20, 0x8a, 0x48, 0xa2, 0x40, 0, 0x68, 0xaa, 0x40],
+  },
+  {
+    name: "native-swap-saved",
+    reg: "a",
+    interrupt: true,
+    handler: [0xeb, 0x48, 0xeb, 0x48, 0xa9, 0x40, 0x68, 0xeb, 0x68, 0xeb, 0x40],
+  },
+  {
+    name: "native-nested-saved",
+    reg: "x",
+    interrupt: true,
+    nested_interrupt: true,
+    handler: [0xda, 0xa2, 0x40, 0xfa, 0x40],
+  },
+  {
+    name: "emulation-nested-saved",
+    reg: "y",
+    emu: true,
+    interrupt: true,
+    nested_interrupt: true,
+    handler: [0x5a, 0xa0, 0x40, 0x7a, 0x40],
+  },
+];
+export function verifyPackageSnesRegisterRestore(invoke, workspace) {
+  return verifySnesRegisterFlow(
+    invoke,
+    workspace,
+    profiles,
+    "literal-register-restore",
+    (p, c) =>
+      p.name === "native-x-saved"
+        ? [c.handlerAt + 3, c.rtiAt, c.code]
+        : p.name === "native-transfer-saved"
+          ? [c.handlerAt + 4, c.handlerAt + 5]
+          : [],
+  );
+}

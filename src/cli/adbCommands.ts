@@ -1,8 +1,6 @@
 import { z } from "incur";
 import { AnalysisError } from "../domain/analysisErrorBase.js";
-import { AdbDeviceAnalysisService } from "../application/adb/AdbDeviceAnalysisService.js";
 import type { AdbDeviceAnalysisPort } from "../application/adb/AdbDeviceAnalysisPort.js";
-import { createAdbDeviceAnalysisProvider } from "../composition/adb.js";
 import { CLI_COMMANDS } from "../cliCommandNames.js";
 import { logCliCommand } from "../cliLogging.js";
 import { projectAnalysisError } from "../domain/analysisErrorProjection.js";
@@ -16,17 +14,25 @@ export const registerAdbCommands = (
   cli: CliInstance,
   logger: Logger,
   environment: Readonly<Record<string, string | undefined>>,
-  provider: AdbDeviceAnalysisPort = createAdbDeviceAnalysisProvider(
-    environment,
-  ),
+  provider?: AdbDeviceAnalysisPort,
 ): void => {
-  const service = new AdbDeviceAnalysisService(provider);
+  // Keep the selected owner reachable if its close retains failed cleanup.
+  let selectedProvider = provider;
   const execute = (name: string, operation: AdbOperation, input: unknown) =>
     withCommandCancellation((signal) =>
       logCliCommand(logger, name, async () => {
+        const { AdbDeviceAnalysisService } =
+          await import("../application/adb/AdbDeviceAnalysisService.js");
+        if (selectedProvider === undefined) {
+          const { createAdbDeviceAnalysisProvider } =
+            await import("../composition/adb.js");
+          selectedProvider ??= createAdbDeviceAnalysisProvider(environment);
+        }
+        const activeProvider = selectedProvider;
+        const service = new AdbDeviceAnalysisService(activeProvider);
         const result = await service.execute(operation, input, { signal });
         try {
-          await provider.close();
+          await activeProvider.close();
         } catch (cause) {
           if (cause instanceof AnalysisError)
             return projectAnalysisError(cause);

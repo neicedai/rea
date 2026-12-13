@@ -1,3 +1,7 @@
+import {
+  inspectAllowedPage,
+  allowedPageSelection,
+} from "../../support/browser/pageCapture.js";
 import { describe, expect, it } from "vitest";
 
 import { CdpBrowserProvider } from "../../../src/browser/CdpBrowserProvider.js";
@@ -249,13 +253,9 @@ describe("CdpBrowserProvider: protocol failures and cancellation cleanup", () =>
       unsupportedMethods: ["Accessibility.getFullAXTree"],
     });
     trackBrowser(optional);
-    const degraded = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: optional.endpoint,
-        allowed_origins: [optional.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
+    const degraded = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      optional,
     );
     if (!degraded.ok) throw degraded.error;
     expect(degraded.value.accessibility.nodes).toEqual([]);
@@ -276,13 +276,9 @@ describe("CdpBrowserProvider: protocol failures and cancellation cleanup", () =>
           : undefined,
     });
     trackBrowser(invalidAccessibilityParams);
-    const invalidParamsResult = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: invalidAccessibilityParams.endpoint,
-        allowed_origins: [invalidAccessibilityParams.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
+    const invalidParamsResult = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      invalidAccessibilityParams,
     );
     expect(invalidParamsResult).toMatchObject({
       ok: false,
@@ -319,13 +315,9 @@ describe("CdpBrowserProvider: protocol failures and cancellation cleanup", () =>
       malformedMessageOnMethod: "Page.getFrameTree",
     });
     trackBrowser(malformed);
-    const protocol = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: malformed.endpoint,
-        allowed_origins: [malformed.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
+    const protocol = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      malformed,
     );
     expect(protocol).toMatchObject({
       ok: false,
@@ -336,13 +328,9 @@ describe("CdpBrowserProvider: protocol failures and cancellation cleanup", () =>
       malformedEventOnMethod: "Debugger.enable",
     });
     trackBrowser(malformedEvent);
-    const eventProtocol = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: malformedEvent.endpoint,
-        allowed_origins: [malformedEvent.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
+    const eventProtocol = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      malformedEvent,
     );
     expect(eventProtocol).toMatchObject({
       ok: false,
@@ -353,13 +341,9 @@ describe("CdpBrowserProvider: protocol failures and cancellation cleanup", () =>
       malformedEventShapeOnMethod: "Debugger.enable",
     });
     trackBrowser(malformedEventShape);
-    const eventShapeProtocol = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: malformedEventShape.endpoint,
-        allowed_origins: [malformedEventShape.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
+    const eventShapeProtocol = await inspectAllowedPage(
+      new CdpBrowserProvider(),
+      malformedEventShape,
     );
     expect(eventShapeProtocol).toMatchObject({
       ok: false,
@@ -407,10 +391,7 @@ describe("CdpBrowserProvider: navigation commit and target identity", () => {
     trackBrowser(transitioning);
     const input = (browser: FakeCdpBrowser) =>
       inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
+        ...allowedPageSelection(browser),
       });
     const committed = await new CdpBrowserProvider().inspectPage(
       input(transitioning),

@@ -573,12 +573,16 @@ const verifyFailureReason = (
   );
   switch (diagnostic) {
     case "image not recognized":
+    case "无法识别映像":
       return "format";
     case "invalid checksum":
+    case "无效的校验和":
     case "image data corrupted":
       return "integrity";
     case "No such file or directory":
+    case "无此文件或目录":
     case "Permission denied":
+    case "权限被拒绝":
     case "Input/output error":
       return "io";
     default:
@@ -591,11 +595,14 @@ const verifyFailureDiagnostic = (
   stderr: string,
 ): string | undefined => {
   const prefix = "hdiutil: verify failed - ";
-  return `${stdout}\n${stderr}`
+  // Earlier diagnostics can echo caller-selected names containing newlines.
+  // Only the command's final summary establishes a classified failure.
+  const summary = `${stdout}\n${stderr}`
     .split(/\r?\n/u)
     .map((line) => line.trim())
-    .find((line) => line.startsWith(prefix))
-    ?.slice(prefix.length);
+    .filter((line) => line.length > 0)
+    .at(-1);
+  return summary?.startsWith(prefix) ? summary.slice(prefix.length) : undefined;
 };
 
 const command = (

@@ -1,6 +1,18 @@
 import { snapshotEnvironment } from "../process/snapshotEnvironment.js";
 import { createPeResourcesService } from "../composition/binaryDiagnostics.js";
 import { registerPeResourcesTool } from "./registerPeResourcesTool.js";
+import { createNesCartridgeService } from "../composition/nesCartridge.js";
+import { registerNesCartridgeTool } from "./registerNesCartridgeTool.js";
+import { createSnesCartridgeService } from "../composition/snesCartridge.js";
+import { createSnesCodeService } from "../composition/snesCode.js";
+import { createSnesCodeDiscoveryService } from "../composition/snesCodeDiscovery.js";
+import { registerSnesTools } from "./registerSnesTools.js";
+import { createNesMapperTraceService } from "../composition/nesMapperTrace.js";
+import { registerNesMapperTraceTool } from "./registerNesMapperTraceTool.js";
+import { createNesCodeTraceService } from "../composition/nesCodeTrace.js";
+import { registerNesCodeTraceTool } from "./registerNesCodeTraceTool.js";
+import { createNesCodeDiscoveryService } from "../composition/nesCodeDiscovery.js";
+import { registerNesCodeDiscoveryTool } from "./registerNesCodeDiscoveryTool.js";
 import type { EvmInterfaceService } from "../application/evm/EvmInterfaceService.js";
 import { createEvmInterfaceService } from "../composition/evm.js";
 import { registerEvmTools } from "./registerEvmTools.js";
@@ -8,6 +20,7 @@ import { registerRecordedCrashTools } from "./registerRecordedCrashTools.js";
 import { createRecordedCrashService } from "../composition/binaryDiagnostics.js";
 import type { RecordedCrashService } from "../application/binaryDiagnostics/RecordedCrashService.js";
 import { registerAnalysisViewTool } from "./registerAnalysisViewTool.js";
+import { registerCartridgeGameplayTool } from "./registerCartridgeGameplayTool.js";
 import { registerBinaryDiagnosticsTools } from "./registerBinaryDiagnosticsTools.js";
 import { createBinaryLayoutService } from "../composition/binaryDiagnostics.js";
 import type { BinaryLayoutService } from "../application/binaryDiagnostics/BinaryLayoutService.js";
@@ -372,6 +385,7 @@ const registerConfiguredAnalysisTools = (
     evidenceById,
     recordEvidence,
     withAdmittedAnalysis,
+    artifactResources,
   }: ServerToolContext,
   android: AndroidAnalysisPort,
   jeb: JebAnalysisPort,
@@ -406,12 +420,53 @@ const registerConfiguredAnalysisTools = (
     recordEvidence,
     withAdmittedAnalysis,
   );
+  registerCartridgeGameplayTool(server, toolLogger, {
+    evidenceById,
+    recordEvidence,
+    withAdmittedAnalysis,
+  });
   registerPeResourcesTool(
     server,
     createPeResourcesService(),
     toolLogger,
     recordEvidence,
     withAdmittedAnalysis,
+  );
+  registerNesCartridgeTool(
+    server,
+    createNesCartridgeService(artifactResources),
+    toolLogger,
+    recordEvidence,
+    withAdmittedAnalysis,
+  );
+  registerSnesTools(
+    server,
+    createSnesCartridgeService(artifactResources),
+    createSnesCodeService(artifactResources),
+    createSnesCodeDiscoveryService(artifactResources),
+    toolLogger,
+    recordEvidence,
+    withAdmittedAnalysis,
+  );
+  registerNesMapperTraceTool(
+    server,
+    createNesMapperTraceService(artifactResources),
+    toolLogger,
+    recordEvidence,
+    withAdmittedAnalysis,
+  );
+  registerNesCodeTraceTool(
+    server,
+    createNesCodeTraceService(artifactResources),
+    toolLogger,
+    recordEvidence,
+    withAdmittedAnalysis,
+  );
+  registerNesCodeDiscoveryTool(
+    server,
+    createNesCodeDiscoveryService(artifactResources),
+    toolLogger,
+    { recordEvidence, withAdmittedAnalysis },
   );
   registerEvmTools(
     server,

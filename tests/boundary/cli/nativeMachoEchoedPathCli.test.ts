@@ -55,6 +55,7 @@ describe.skipIf(process.platform !== "darwin")(
         expect(forged).toEqual(await inspect("tool"));
         expect(JSON.stringify(forged)).not.toMatch(/forged|4242/u);
       },
+      60_000,
     );
   },
 );

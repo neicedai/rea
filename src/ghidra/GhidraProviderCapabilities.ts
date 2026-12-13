@@ -68,7 +68,7 @@ export const limitationsFor = (operation: string): readonly string[] => {
     case "inspect_native_load_image":
       return [
         ...common,
-        "Independent verification supports DOS MZ and explicitly selected COM, including measured COM entry context. Measured source mappings use inclusive end addresses and complete region digests; no target execution or project mutation occurs.",
+        "Independent verification supports DOS MZ, explicitly selected COM (including entry context), and admitted NES static PRG bank views and per-view vectors. MMC1/MMC2/MMC3/MMC4 preserve selected mode/register contexts and distinguish caller selections from default analysis assumptions. Alternative contexts retain address-space identity; the active runtime bank is unknown. Measured source mappings use inclusive end addresses and complete region digests; no target execution or project mutation occurs.",
       ];
     case "read_bytes":
       return [

@@ -1,3 +1,4 @@
+import { expectClientUnchanged } from "../../support/clientConfiguration.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -130,9 +131,7 @@ mcp_servers:
       },
     });
 
-    expect(await configureClientConfiguration(client, {}, command)).toEqual({
-      status: "unchanged",
-    });
+    await expectClientUnchanged(client, {}, command);
     expect(
       (
         await readClientRegistrationStatuses(home, undefined, {

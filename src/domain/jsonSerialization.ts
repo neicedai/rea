@@ -49,9 +49,7 @@ function* encodeString(value: string): Generator<string> {
 /** Encoded text accumulated before it is yielded as one part. */
 const PART_CHARACTERS = 16 * 1024;
 
-const indentation: string[] = [];
-const indent = (depth: number): string =>
-  (indentation[depth] ??= `\n${"  ".repeat(depth)}`);
+const INDENT_SPACES = " ".repeat(PART_CHARACTERS);
 
 interface ContainerFrame {
   readonly value: object;
@@ -61,6 +59,8 @@ interface ContainerFrame {
   readonly depth: number;
   index: number;
   written: number;
+  memberKey: string | undefined;
+  memberItem: unknown;
 }
 
 /** Encoded text of a scalar, or undefined for a container or a long string. */
@@ -90,33 +90,76 @@ const openContainer = (
   const keys = array ? undefined : Object.keys(value);
   if (canonical) keys?.sort();
   const count = array ? value.length : (keys?.length ?? 0);
-  return { value, array, keys, count, depth, index: 0, written: 0 };
+  return {
+    value,
+    array,
+    keys,
+    count,
+    depth,
+    index: 0,
+    written: 0,
+    memberKey: undefined,
+    memberItem: undefined,
+  };
 };
 
-/** The next written member of a container, skipping values JSON omits. */
-const nextMember = (
-  frame: ContainerFrame,
-): { readonly key: string | undefined; readonly item: unknown } | undefined => {
+/** Advance to the next written member in-place, avoiding per-member object allocations. */
+const advanceMember = (frame: ContainerFrame): boolean => {
   while (frame.index < frame.count) {
     const index = frame.index;
     frame.index += 1;
-    if (frame.array)
-      return { key: undefined, item: Reflect.get(frame.value, index) };
+    if (frame.array) {
+      frame.memberKey = undefined;
+      frame.memberItem = (frame.value as readonly unknown[])[index];
+      return true;
+    }
     const key = frame.keys?.[index];
     if (key === undefined)
       throw new TypeError("JSON object changed during serialization");
-    const item: unknown = Reflect.get(frame.value, key);
+    const item: unknown = (frame.value as Readonly<Record<string, unknown>>)[
+      key
+    ];
     // Incur's filter can select inherited methods. Match native JSON's
     // omission without eagerly reading the rest of a bounded result.
     if (
       item !== undefined &&
       typeof item !== "function" &&
       typeof item !== "symbol"
-    )
-      return { key, item };
+    ) {
+      frame.memberKey = key;
+      frame.memberItem = item;
+      return true;
+    }
   }
-  return undefined;
+  frame.memberKey = undefined;
+  frame.memberItem = undefined;
+  return false;
 };
+
+function* indentMember(
+  buffer: string,
+  frame: ContainerFrame,
+  hasMember: boolean,
+): Generator<string, string> {
+  if (hasMember || frame.written > 0) {
+    if (buffer.length === PART_CHARACTERS) {
+      yield buffer;
+      buffer = "";
+    }
+    buffer += "\n";
+    let spaces = 2 * (frame.depth + (hasMember ? 1 : 0));
+    // Deep indentation can itself fill several parts. Reuse one whitespace
+    // block so neither the string allocation nor its retention grows with depth.
+    while (buffer.length + spaces >= PART_CHARACTERS) {
+      const available = PART_CHARACTERS - buffer.length;
+      yield buffer + INDENT_SPACES.slice(0, available);
+      buffer = "";
+      spaces -= available;
+    }
+    buffer += INDENT_SPACES.slice(0, spaces);
+  }
+  return buffer;
+}
 
 /**
  * Encode iteratively into bounded parts. Recursive `yield*` delegation passed
@@ -160,28 +203,27 @@ function* encodeValue(
     }
     const frame = stack.at(-1);
     if (frame === undefined) break;
-    const member = nextMember(frame);
-    if (member === undefined) {
-      if (pretty && frame.written > 0) buffer += indent(frame.depth);
+    const hasMember = advanceMember(frame);
+    if (hasMember && frame.written > 0) buffer += ",";
+    if (pretty) buffer = yield* indentMember(buffer, frame, hasMember);
+    if (!hasMember) {
       buffer += frame.array ? "]" : "}";
       ancestors.delete(frame.value);
       stack.pop();
       continue;
     }
-    if (frame.written > 0) buffer += ",";
-    if (pretty) buffer += indent(frame.depth + 1);
-    if (member.key !== undefined) {
-      const key = scalarText(member.key);
+    if (frame.memberKey !== undefined) {
+      const key = scalarText(frame.memberKey);
       if (key !== undefined) buffer += key;
       else {
         if (buffer !== "") yield buffer;
         buffer = "";
-        yield* encodeString(member.key);
+        yield* encodeString(frame.memberKey);
       }
       buffer += pretty ? ": " : ":";
     }
     frame.written += 1;
-    pending = member.item;
+    pending = frame.memberItem;
     hasPending = true;
   }
   if (buffer !== "") yield buffer;

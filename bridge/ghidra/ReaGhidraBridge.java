@@ -182,10 +182,17 @@ public final class ReaGhidraBridge extends HeadlessScript {
         }
         sessionDefaultAddressSpace =
             currentProgram.getAddressFactory().getDefaultAddressSpace();
-        if (currentProgram.getExecutableFormat().equals("Raw Binary") &&
-            !currentProgram.getOptions(ghidra.program.model.listing.Program.PROGRAM_INFO)
-                .getBoolean("REA DOS COM prepared", false)) {
-            throw new IllegalStateException("REA DOS COM entry/context preparation failed");
+        if (currentProgram.getExecutableFormat().equals("Raw Binary")) {
+            var info = currentProgram.getOptions(ghidra.program.model.listing.Program.PROGRAM_INFO);
+            String language = currentProgram.getLanguageID().getIdAsString();
+            if (language.equals("6502:LE:16:default")) {
+                if (!info.getString("REA NES mapping", "").equals("nes-contexts-v3")) {
+                    throw new IllegalStateException("REA NES memory/vector preparation failed");
+                }
+            } else if (!language.equals("x86:LE:16:Real Mode") ||
+                !info.getBoolean("REA DOS COM prepared", false)) {
+                throw new IllegalStateException("REA DOS COM entry/context preparation failed");
+            }
         }
         if (!Application.getApplicationVersion().equals(descriptor.providerVersion)) {
             throw new IllegalStateException("Ghidra provider version does not match the session");

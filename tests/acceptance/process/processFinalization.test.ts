@@ -72,7 +72,7 @@ const captureViaCli = async (
     };
   if (typeof document === "object" && document !== null && "code" in document)
     throw new Error(
-      `CLI capture returned an unexpected error: ${JSON.stringify(document).slice(0, 1_000)}`,
+      `CLI capture returned an unexpected error: ${JSON.stringify(document)}`,
     );
   return {
     kind: "capture",
@@ -121,22 +121,33 @@ const waitFor = async (
   }
 };
 
-const fixturePid = async (root: string): Promise<number> => {
+const fixturePid = async (
+  root: string,
+  startupDeadlineMs = 7_500,
+): Promise<number> => {
   let pid = Number.NaN;
-  await waitFor("the finalization fixture PID", async () => {
-    try {
-      pid = Number.parseInt(await readFile(join(root, "pid.txt"), "utf8"), 10);
-      return Number.isSafeInteger(pid) && pid > 0;
-    } catch {
-      return false;
-    }
-  });
+  await waitFor(
+    "the finalization fixture PID",
+    async () => {
+      try {
+        pid = Number.parseInt(
+          await readFile(join(root, "pid.txt"), "utf8"),
+          10,
+        );
+        return Number.isSafeInteger(pid) && pid > 0;
+      } catch {
+        return false;
+      }
+    },
+    startupDeadlineMs,
+  );
   return pid;
 };
 
 const waitForFinalization = async (root: string): Promise<number> => {
-  // The fixture writes the PID before it can receive SIGTERM, so once the
-  // marker exists the PID file is complete.
+  // Compiled CLI and default SDK startup precede the capture interval. Keep
+  // their cold-start budget separate from the existing SIGTERM deadline.
+  const pid = await fixturePid(root, 30_000);
   await waitFor("the finalization fixture to receive SIGTERM", async () => {
     try {
       await access(join(root, "sigterm-received"));
@@ -145,7 +156,7 @@ const waitForFinalization = async (root: string): Promise<number> => {
       return false;
     }
   });
-  return fixturePid(root);
+  return pid;
 };
 
 const waitForProcessExit = async (pid: number): Promise<void> =>
@@ -275,7 +286,7 @@ captureTest.each(["CLI", "MCP"] as const)(
         : await captureViaMcp(scenario);
     expectCooperativeFinalization(outcome);
   },
-  20_000,
+  45_000,
 );
 
 captureTest.each(["CLI", "MCP"] as const)(
@@ -294,7 +305,7 @@ captureTest.each(["CLI", "MCP"] as const)(
         : await captureViaMcp(scenario);
     expectCooperativeFinalization(outcome, 3);
   },
-  20_000,
+  45_000,
 );
 
 captureTest.each(["CLI", "MCP"] as const)(
@@ -311,7 +322,7 @@ captureTest.each(["CLI", "MCP"] as const)(
         : await captureViaMcp(scenario);
     expectIgnoringFinalization(outcome);
   },
-  20_000,
+  45_000,
 );
 
 captureTest(
@@ -373,7 +384,7 @@ captureTest(
       observeProcessStartIdentity(childPid),
     ).resolves.toBeUndefined();
   },
-  20_000,
+  45_000,
 );
 
 captureTest.each(["CLI", "MCP"] as const)(
@@ -405,7 +416,7 @@ captureTest.each(["CLI", "MCP"] as const)(
       "the comparison contract keeps its legacy identity",
     ).not.toHaveProperty("finalization_ms");
   },
-  20_000,
+  45_000,
 );
 
 captureTest.each(["CLI", "MCP"] as const)(
@@ -556,5 +567,5 @@ captureTest(
       "MCP cancellation does not wait for the grace interval",
     ).toBeLessThan(8_000);
   },
-  20_000,
+  60_000,
 );

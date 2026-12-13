@@ -48,6 +48,7 @@ const formatSchema = z.enum([
   "pe",
   "dos-mz",
   "dos-com",
+  "nes",
   "zip",
   "ipa",
   "apk",
@@ -66,6 +67,7 @@ const subjectSchema = z.object({
   sha256: digestSchema,
   format: z.enum([
     ...formatSchema.options,
+    "snes",
     "hopper",
     "directory",
     "file",

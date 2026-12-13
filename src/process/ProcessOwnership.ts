@@ -42,10 +42,12 @@ export interface ProcessTableEntry {
   readonly pid: number;
   readonly parentPid: number;
   readonly processGroupId: number;
-  /** Effective owner when the process table reports it. */
+  /** Effective uint32 owner when the process table reports it. */
   readonly uid?: number;
+  /** ps STAT or a preserved BSD p_stat code; Z denotes a known zombie. */
   readonly state: string;
-  readonly command: string;
+  /** Null when this snapshot intentionally reads only process metadata. */
+  readonly command: string | null;
 }
 
 /** Native process start identity; unavailable identities must never be skipped. */
@@ -89,8 +91,13 @@ export interface ProcessOwnershipHost {
   prepare?(signal?: AbortSignal): Promise<void>;
   /** Release owned native inspection helpers and their temporary files. */
   close?(): Promise<void>;
-  /** List current processes; startup inspection may be cancelled by the caller. */
+  /** List process relationships without reading unrelated command lines. */
   listProcesses(signal?: AbortSignal): Promise<readonly ProcessTableEntry[]>;
+  /** Inspect one PID without reading unrelated process command lines. */
+  processByPid?(
+    pid: number,
+    signal?: AbortSignal,
+  ): Promise<ProcessTableEntry | undefined>;
   environment(
     pid: number,
     signal?: AbortSignal,
@@ -226,8 +233,16 @@ const systemWindowsProcessTreeHost: WindowsProcessTreeHost = {
 export const readProcessRunId = async (
   pid: number,
   host: ProcessOwnershipHost = systemHost,
-): Promise<string | undefined> =>
-  (await host.environment(pid)).REA_PROCESS_RUN_ID;
+  signal?: AbortSignal,
+): Promise<string | undefined> => {
+  signal?.throwIfAborted();
+  const environment =
+    signal === undefined
+      ? await host.environment(pid)
+      : await host.environment(pid, signal);
+  signal?.throwIfAborted();
+  return environment.REA_PROCESS_RUN_ID;
+};
 
 /** Token-validate every rooted POSIX process group before signaling any. */
 export const cleanupOwnedProcessGroup = async (
@@ -352,7 +367,7 @@ const settleLauncherExit = async (
 > => {
   const launcher = processes.find(({ pid }) => pid === ownership.leaderPid);
   if (launcher === undefined) return processes;
-  const reason = launcherIdentityFailure(launcher, ownership);
+  const reason = await launcherIdentityFailure(launcher, ownership, host);
   if (reason === null) return processes;
   const refreshed = await readLiveProcessTable(host);
   if (

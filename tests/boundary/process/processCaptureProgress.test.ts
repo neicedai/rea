@@ -464,7 +464,7 @@ itWithCaptureCapability(
 itWithCaptureCapability(
   "reports timeout and cancellation cleanup through MCP progress",
   async () => {
-    const { client } = await connectProgressClient();
+    const { client, notifications } = await connectProgressClient();
     const timeoutProgress: Array<{
       readonly message: string | undefined;
       readonly total: number | undefined;
@@ -501,13 +501,15 @@ itWithCaptureCapability(
       "owned_process_group=cleaned",
     );
 
-    const cancelling = await connectProgressClient(true);
-    // Prepare the SDK's full output-schema cache before timing capture control.
-    await cancelling.client.callTool({ name: "binary_session", arguments: {} });
+    // Reuse the completed capture's session, with a new progress observation
+    // before timing cancellation of the next capture.
+    client.setNotificationHandler("notifications/progress", (notification) => {
+      notifications.push(JSON.stringify(notification));
+    });
     const controller = new AbortController();
     const stall = setTimeout(() => controller.abort(), 5_000);
     onTestFinished(() => clearTimeout(stall));
-    const call = cancelling.client.callTool(
+    const call = client.callTool(
       {
         name: "capture_process_scenario",
         arguments: {
@@ -526,11 +528,9 @@ itWithCaptureCapability(
     );
     try {
       await expect
-        .poll(
-          () =>
-            cancelling.notifications.some((note) => note.includes("running:")),
-          { timeout: 4_000 },
-        )
+        .poll(() => notifications.some((note) => note.includes("running:")), {
+          timeout: 4_000,
+        })
         .toBe(true);
       controller.abort();
       const outcome = await completion;
@@ -545,14 +545,10 @@ itWithCaptureCapability(
       await completion;
     }
     await expect
-      .poll(() => cancelling.notifications.join("\n"))
+      .poll(() => notifications.join("\n"), { timeout: 8_000 })
       .toContain("disposition=cancelled");
-    expect(cancelling.notifications.join("\n")).toContain(
-      "owned_process_group=cleaned",
-    );
-    expect(cancelling.notifications.join("\n")).not.toMatch(
-      /setInterval|CHILD/u,
-    );
+    expect(notifications.join("\n")).toContain("owned_process_group=cleaned");
+    expect(notifications.join("\n")).not.toMatch(/setInterval|CHILD/u);
   },
-  30_000,
+  45_000,
 );

@@ -1,10 +1,5 @@
 import { z } from "incur";
 import { resolve } from "node:path";
-import {
-  createRecordedCrashService,
-  createBinaryLayoutService,
-  createPeResourcesService,
-} from "../composition/binaryDiagnostics.js";
 import { CLI_COMMANDS } from "../cliCommandNames.js";
 import { logCliCommand } from "../cliLogging.js";
 import { projectAnalysisError } from "../domain/analysisErrorProjection.js";
@@ -12,6 +7,13 @@ import type { Logger } from "pino";
 import type { CliInstance } from "./types.js";
 import { withCommandCancellation } from "./commandCancellation.js";
 import { inspectPeResourcesInputSchema } from "../domain/native/peResources.js";
+import { registerNesCartridgeCommand } from "./nesCartridgeCommand.js";
+import { registerSnesCommands } from "./snesCommands.js";
+import { registerNesMapperTraceCommand } from "./nesMapperTraceCommand.js";
+import { registerNesCodeTraceCommand } from "./nesCodeTraceCommand.js";
+import { registerNesCodeDiscoveryCommand } from "./nesCodeDiscoveryCommand.js";
+import { registerCartridgeGameplayCommand } from "./cartridgeGameplayCommand.js";
+import { registerCartridgeGameplayComparisonCommand } from "./cartridgeGameplayComparisonCommand.js";
 
 /** Inspect operator-selected files through the same shared workflow as MCP. */
 export const registerBinaryDiagnosticsCommands = (
@@ -19,7 +21,13 @@ export const registerBinaryDiagnosticsCommands = (
   logger: Logger,
   environment: Readonly<NodeJS.ProcessEnv>,
 ): void => {
-  const pe = createPeResourcesService();
+  registerNesCartridgeCommand(cli, logger);
+  registerSnesCommands(cli, logger);
+  registerNesMapperTraceCommand(cli, logger);
+  registerNesCodeTraceCommand(cli, logger);
+  registerNesCodeDiscoveryCommand(cli, logger);
+  registerCartridgeGameplayCommand(cli, logger);
+  registerCartridgeGameplayComparisonCommand(cli, logger);
   cli.command(CLI_COMMANDS.inspectPeResources, {
     description:
       "Inspect PE resource identities, payload ranges, hashes and icon-group relationships",
@@ -31,6 +39,9 @@ export const registerBinaryDiagnosticsCommands = (
     run: ({ args, options }) =>
       withCommandCancellation((signal) =>
         logCliCommand(logger, CLI_COMMANDS.inspectPeResources, async () => {
+          const { createPeResourcesService } =
+            await import("../composition/binaryDiagnostics.js");
+          const pe = createPeResourcesService();
           const result = await pe.inspect(
             {
               path: resolve(args.path),
@@ -43,7 +54,6 @@ export const registerBinaryDiagnosticsCommands = (
         }),
       ),
   });
-  const service = createBinaryLayoutService(environment);
   cli.command(CLI_COMMANDS.inspectBinaryLayout, {
     description:
       "Inspect binary file/linked layout without executing the selected object",
@@ -53,6 +63,9 @@ export const registerBinaryDiagnosticsCommands = (
     run: ({ args }) =>
       withCommandCancellation((signal) =>
         logCliCommand(logger, CLI_COMMANDS.inspectBinaryLayout, async () => {
+          const { createBinaryLayoutService } =
+            await import("../composition/binaryDiagnostics.js");
+          const service = createBinaryLayoutService(environment);
           const result = await service.inspect(
             { path: resolve(args.path) },
             { signal },
@@ -61,7 +74,6 @@ export const registerBinaryDiagnosticsCommands = (
         }),
       ),
   });
-  const recorded = createRecordedCrashService(environment);
   cli.command(CLI_COMMANDS.inspectRecordedCrash, {
     description:
       "Inspect supplied core registers/signals and optional debugger mapping evidence",
@@ -75,6 +87,9 @@ export const registerBinaryDiagnosticsCommands = (
     run: ({ args, options }) =>
       withCommandCancellation((signal) =>
         logCliCommand(logger, CLI_COMMANDS.inspectRecordedCrash, async () => {
+          const { createRecordedCrashService } =
+            await import("../composition/binaryDiagnostics.js");
+          const recorded = createRecordedCrashService(environment);
           const result = await recorded.inspect(
             {
               path: resolve(args.path),

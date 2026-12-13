@@ -1,11 +1,11 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { ok as resultOk } from "../../../src/domain/result.js";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+
 import { expect, it } from "vitest";
 
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { observed } from "../../fixtures/analysisExecution.js";
 import { createEvidence } from "../../../src/domain/evidence.js";
-import { createServer } from "../../../src/server/createServer.js";
 
 it("returns the complete session Evidence bundle in the tool result", async () => {
   const evidence = createEvidence(
@@ -18,14 +18,12 @@ it("returns the complete session Evidence bundle in the tool result", async () =
     close: () => Promise.resolve(resultOk(null)),
   }));
   expect(session.recordEvidence(evidence).ok).toBe(true);
-  const server = createServer({ kind: "session", session });
-  const client = new Client({ name: "inline-evidence-bundle", version: "1" });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
+  const { client, close: closeMcp } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "inline-evidence-bundle", version: "1" },
+  });
 
   try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
     const result = await client.callTool({
       name: "get_evidence_bundle",
       arguments: {},
@@ -41,6 +39,6 @@ it("returns the complete session Evidence bundle in the tool result", async () =
       },
     });
   } finally {
-    await Promise.allSettled([client.close(), server.close(), session.close()]);
+    await closeMcp();
   }
 });

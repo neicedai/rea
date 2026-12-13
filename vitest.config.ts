@@ -99,6 +99,11 @@ const TEST_PROJECTS = [
     include: ["tests/acceptance/**/*.test.ts"],
     pool: "forks" as const,
     maxWorkers: MAX_TEST_WORKERS,
+    // Compiled CLI and default-SDK workflows include cold server startup and
+    // compilation of the complete advertised catalog before analysis starts.
+    // Composed workflows can exceed 45s under the bounded parallel workers.
+    // Scenario and cancellation-latency assertions retain their own bounds.
+    testTimeout: COVERAGE_ENABLED ? 120_000 : 90_000,
   },
   {
     name: "process-global",
@@ -157,6 +162,7 @@ export default defineConfig({
       ? { sequence: { sequencer: CiTestSequencer } }
       : {}),
     retry: 0,
+    bail: process.env.REA_TEST_FAIL_FAST === "1" ? 1 : 0,
     reporters: ["default"],
     runner: "./tests/processOwnershipRunner.ts",
     // Boundary projects may compete with TypeScript, docs, and package checks

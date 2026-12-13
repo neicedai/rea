@@ -1,8 +1,8 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { TextReader, Uint8ArrayWriter, ZipWriter } from "@zip.js/zip.js";
 import { expect, it } from "vitest";
 import { z } from "zod";
@@ -11,7 +11,6 @@ import { keyedArchiveResultSchema } from "../../../src/domain/apple/keyedArchive
 import { createTestTempDirectory } from "../../fixtures/temporaryDirectory.js";
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import { ArtifactProvider } from "../../../src/artifacts/ArtifactProvider.js";
-import { createServer } from "../../../src/server/createServer.js";
 
 it("inspects a standalone keyed archive through MCP with original object identities", async () => {
   const directory = await createTestTempDirectory("rea-keyed-mcp-");
@@ -26,13 +25,12 @@ it("inspects a standalone keyed archive through MCP with original object identit
     ),
   );
   const session = createTestBinarySession(new ArtifactProvider(process.env));
-  const server = createServer({ kind: "session", session });
-  const client = new Client({ name: "keyed-mcp-test", version: "1" });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
+  const { client, close: closeMcp } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "keyed-mcp-test", version: "1" },
+  });
+
   try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
     const opened = await client.callTool({
       name: "open_binary",
       arguments: { path },
@@ -100,9 +98,7 @@ it("inspects a standalone keyed archive through MCP with original object identit
       },
     });
   } finally {
-    await client.close();
-    await server.close();
-    await session.close();
+    await closeMcp();
   }
 });
 
@@ -119,13 +115,12 @@ it("returns all 520 ZIP file occurrences in one inspect_artifact MCP result", as
   await writeFile(archive, await writer.close());
 
   const session = createTestBinarySession(new ArtifactProvider(process.env));
-  const server = createServer({ kind: "session", session });
-  const client = new Client({ name: "artifact-inline-test", version: "1" });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
+  const { client, close: closeMcp } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "artifact-inline-test", version: "1" },
+  });
+
   try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
     const opened = await client.callTool({
       name: "open_binary",
       arguments: { path: archive },
@@ -159,6 +154,6 @@ it("returns all 520 ZIP file occurrences in one inspect_artifact MCP result", as
       inspection.substeps[0]?.evidence.normalized_result.occurrences,
     ).toHaveLength(fileCount + 1);
   } finally {
-    await Promise.allSettled([client.close(), server.close(), session.close()]);
+    await closeMcp();
   }
 });

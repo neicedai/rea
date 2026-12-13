@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   cleanupOwnedProcessGroup,
+  readProcessRunId,
   type ProcessOwnershipHost,
 } from "./ProcessOwnership.js";
 import {
   observeOwnedProcessGroups,
   observeOwnedProcessLineage,
+  observeProcessStartIdentity,
 } from "./ProcessOwnershipObservation.js";
 import { host, ownership } from "./ProcessOwnership.fixture.js";
 
@@ -16,6 +18,71 @@ const processes = [100, 101].map((pid) => ({
   state: "S",
   command: "fixture",
 }));
+
+describe("cancellable run-token lookup", () => {
+  it.each(["before", "during", "completion"] as const)(
+    "preserves cancellation %s an individual run-token read",
+    async (phase) => {
+      const controller = new AbortController();
+      const reason = new Error("stop the pending sampler read");
+      const { adapter } = host({
+        100: { REA_PROCESS_RUN_ID: ownership.runId },
+      });
+      const environment = vi.fn<ProcessOwnershipHost["environment"]>(
+        async (_pid, signal) => {
+          expect(signal).toBe(controller.signal);
+          controller.abort(reason);
+          if (phase === "during") signal?.throwIfAborted();
+          return { REA_PROCESS_RUN_ID: ownership.runId };
+        },
+      );
+      if (phase === "before") controller.abort(reason);
+      await expect(
+        readProcessRunId(100, { ...adapter, environment }, controller.signal),
+      ).rejects.toBe(reason);
+      expect(environment).toHaveBeenCalledTimes(phase === "before" ? 0 : 1);
+    },
+  );
+});
+
+describe("scoped process identity lookup", () => {
+  it("brackets the run token with start identities without a full process inventory", async () => {
+    const { adapter } = host({ 100: { REA_PROCESS_RUN_ID: ownership.runId } });
+    const listProcesses = vi.fn(() => {
+      throw new Error("identity lookup must not enumerate unrelated commands");
+    });
+    const processByPid = vi.fn(() => Promise.resolve(processes[0]));
+    const processIdentities = vi.fn(() =>
+      Promise.resolve(
+        new Map([[100, { state: "readable" as const, identity: "start-100" }]]),
+      ),
+    );
+    await expect(
+      observeProcessStartIdentity(
+        100,
+        { ...adapter, listProcesses, processByPid, processIdentities },
+        ownership.runId,
+      ),
+    ).resolves.toEqual({ state: "readable", identity: "start-100" });
+    expect(listProcesses).not.toHaveBeenCalled();
+    expect(processByPid.mock.calls).toEqual([[100], [100]]);
+    expect(processIdentities).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a scoped lookup that returns a different PID", async () => {
+    const { adapter } = host({ 100: { REA_PROCESS_RUN_ID: ownership.runId } });
+    const processByPid = async () => ({
+      pid: 200,
+      parentPid: 1,
+      processGroupId: 200,
+      state: "S",
+      command: "unrelated",
+    });
+    await expect(
+      observeProcessStartIdentity(100, { ...adapter, processByPid }),
+    ).rejects.toThrow("process lookup returned a different PID");
+  });
+});
 
 describe("multi-group ownership observation", () => {
   it("observes multiple groups from one process snapshot and token batch", async () => {

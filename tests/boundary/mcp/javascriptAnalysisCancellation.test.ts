@@ -1,11 +1,12 @@
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
+
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import pino from "pino";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { z } from "zod";
 import { createEvidence } from "../../../src/domain/evidence.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import {
   createDeferred,
   createTestBinarySession,
@@ -52,17 +53,12 @@ it("retains completed source facts and prior Evidence after SDK cancellation, th
       },
     },
   );
-  const server = createServer({ kind: "session", session }, { logger });
-  const client = new Client({ name: "javascript-cancellation", version: "1" });
-  onTestFinished(async () => {
-    await client.close();
-    await server.close();
-    await session.close();
+  const { client } = await createApplicationMcpHarness({
+    session,
+    identity: { name: "javascript-cancellation", version: "1" },
+    serverOptions: { logger },
   });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+
   const controller = new AbortController();
   let requested = false;
   const call = client.callTool(

@@ -1,9 +1,10 @@
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
+
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { toolContract } from "../../../src/contracts/toolContracts.js";
 import { parseEvidence } from "../../../src/domain/evidence.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 import {
   assertRecoveryCleanup,
@@ -17,22 +18,14 @@ it.skipIf(process.platform !== "linux" || process.arch !== "x64")(
     const session = createTestBinarySession(() => {
       throw new Error("no binary provider should start");
     });
-    const server = createServer(
-      { kind: "session", session },
-      {
+    const { client } = await createApplicationMcpHarness({
+      session,
+      identity: { name: "recovery-contract", version: "1" },
+      serverOptions: {
         javascriptRecovery: fixture.provider,
       },
-    );
-    const client = new Client({ name: "recovery-contract", version: "1" });
-    onTestFinished(async () => {
-      await client.close();
-      await server.close();
-      await session.close();
     });
-    const [clientTransport, serverTransport] =
-      InMemoryTransport.createLinkedPair();
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
+
     const tools = await client.listTools();
     const advertised = tools.tools.find(
       (tool) => tool.name === "recover_javascript_sources",

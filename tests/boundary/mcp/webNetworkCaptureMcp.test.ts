@@ -1,13 +1,14 @@
+import { createApplicationMcpHarness } from "../../fixtures/applicationMcpHarness.js";
 import { parseMcpToolError } from "../../fixtures/mcpToolError.js";
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 import { WebNetworkCaptureService } from "../../../src/application/WebNetworkCaptureService.js";
 import { toolContract } from "../../../src/contracts/toolContracts.js";
 import { parseEvidence } from "../../../src/domain/evidence.js";
 import { ok } from "../../../src/domain/result.js";
 import { webNetworkCaptureSchema } from "../../../src/domain/webNetworkCapture.js";
-import { createServer } from "../../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../../fixtures/binarySession.js";
 
 it("publishes valid SDK schemas and retains historical inline Evidence with the supplied session", async () => {
@@ -34,23 +35,15 @@ it("publishes valid SDK schemas and retains historical inline Evidence with the 
   const session = createTestBinarySession(() => {
     throw new Error("Binary provider must not start");
   });
-  const server = createServer(
-    { kind: "session", session },
-    { webNetworkCapture: service },
-  );
-  const client = new Client({
-    name: "historical-capture-contract",
-    version: "1",
+  const { client } = await createApplicationMcpHarness({
+    session,
+    identity: {
+      name: "historical-capture-contract",
+      version: "1",
+    },
+    serverOptions: { webNetworkCapture: service },
   });
-  onTestFinished(async () => {
-    await client.close();
-    await server.close();
-    await session.close();
-  });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
+
   const advertised = (await client.listTools()).tools.find(
     (tool) => tool.name === "inspect_web_network_capture",
   );

@@ -62,26 +62,21 @@ describe.skipIf(process.platform !== "darwin")(
               designated_requirement: expect.stringMatching(/^cdhash H"/u),
             },
           });
+          if (path === program)
+            // An ad hoc identifier derives from the file name, line breaks included.
+            expect(result.json).toMatchObject({
+              normalized_result: {
+                identifier: expect.stringMatching(
+                  new RegExp(
+                    `^tool\\nAuthority=${forged.replace(/[()]/gu, "\\$&")}\\nTeamIdentifier=ABCDE12345-`,
+                    "u",
+                  ),
+                ),
+              },
+            });
         }
-        const identifier = await cli.run({
-          arguments: ["inspect-signature", program, "--json"],
-          environment: {
-            REA_LOG_LEVEL: "silent",
-            REA_ANALYSIS_PROVIDER: "auto",
-          },
-        });
-        // An ad hoc identifier derives from the file name, line breaks included.
-        expect(identifier.json).toMatchObject({
-          normalized_result: {
-            identifier: expect.stringMatching(
-              new RegExp(
-                `^tool\\nAuthority=${forged.replace(/[()]/gu, "\\$&")}\\nTeamIdentifier=ABCDE12345-`,
-                "u",
-              ),
-            ),
-          },
-        });
       },
+      60_000,
     );
   },
 );

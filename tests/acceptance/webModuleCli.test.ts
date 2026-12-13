@@ -1,9 +1,10 @@
-import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { createApplicationMcpHarness } from "../fixtures/applicationMcpHarness.js";
+
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, onTestFinished } from "vitest";
+import { expect } from "vitest";
 import { createWebModuleTraceService } from "../../src/composition/webModules.js";
-import { createServer } from "../../src/server/createServer.js";
+
 import { createTestBinarySession } from "../fixtures/binarySession.js";
 import { createTestTempDirectory } from "../fixtures/temporaryDirectory.js";
 import { webModuleArtifactsFixture } from "../fixtures/webModuleTrace.js";
@@ -48,22 +49,14 @@ cliTest(
     const session = createTestBinarySession(() => {
       throw new Error("no binary acquisition");
     });
-    const server = createServer(
-      { kind: "session", session },
-      {
+    const { client } = await createApplicationMcpHarness({
+      session,
+      identity: { name: "module-cli-parity", version: "1" },
+      serverOptions: {
         webModuleTrace: createWebModuleTraceService(environment),
       },
-    );
-    const client = new Client({ name: "module-cli-parity", version: "1" });
-    onTestFinished(async () => {
-      await client.close();
-      await server.close();
-      await session.close();
     });
-    const [clientTransport, serverTransport] =
-      InMemoryTransport.createLinkedPair();
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
+
     const response = await client.callTool({
       name: "trace_web_module_imports",
       arguments: { manifest_path: manifestPath, script_index: 0 },

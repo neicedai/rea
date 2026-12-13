@@ -148,7 +148,7 @@ describe("MCP snapshot lifecycle ordering", () => {
         })
       ).isError,
     ).not.toBe(true);
-  }, 10_000);
+  });
 });
 
 describe("target-free MCP lifecycle", () => {
@@ -388,7 +388,7 @@ describe("target-free MCP workflow", () => {
       ).isError,
     ).not.toBe(true);
     await mcp.callTool({ name: "close_binary", arguments: {} });
-  }, 10_000);
+  });
 });
 
 describe("session filesystem path boundaries over MCP", () => {
@@ -419,7 +419,7 @@ describe("session filesystem path boundaries over MCP", () => {
     expect(closed.isError, JSON.stringify(closed.content)).toBe(true);
     expect(JSON.stringify(closed.content)).toContain("absolute");
     await mcp.callTool({ name: "close_binary", arguments: {} });
-  }, 10_000);
+  });
 });
 
 describe("json depth bounds over MCP", () => {
@@ -453,7 +453,7 @@ describe("json depth bounds over MCP", () => {
     expect(result.isError, text).toBe(true);
     expect(text).toContain("Input validation");
     expect(text).toContain("maximum nesting depth");
-  }, 10_000);
+  });
 });
 
 const client = (path: string, closed: string[]): AnalysisClient => ({

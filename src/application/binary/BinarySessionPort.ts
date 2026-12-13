@@ -1,5 +1,6 @@
 import type { InvestigationRecordPort } from "../investigation/InvestigationRecordPort.js";
 import type { ExecutableFormatHint } from "../../domain/dosCom.js";
+import type { NesPrgView } from "../../domain/nesPrgViews.js";
 import type { BinaryTarget } from "../../domain/binaryTargetTypes.js";
 import type { JsonValue } from "../../domain/jsonValue.js";
 import type { AnalysisSnapshot } from "../../domain/analysisSnapshot.js";
@@ -46,6 +47,7 @@ export interface BinarySessionPort
       readonly formatHint?: ExecutableFormatHint;
       readonly snapshot?: AnalysisSnapshot;
       readonly providerId?: AnalysisProviderSelector;
+      readonly nesPrgViews?: readonly NesPrgView[];
     },
   ): Promise<Result<BinaryTarget, AnalysisError>>;
   close(

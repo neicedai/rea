@@ -1,3 +1,4 @@
+import { inspectAllowedPage } from "../../support/browser/pageCapture.js";
 import { describe, expect, it } from "vitest";
 
 import { CdpBrowserProvider } from "../../../src/browser/CdpBrowserProvider.js";
@@ -173,14 +174,7 @@ describe("CdpBrowserProvider: network 1", () => {
   it("retains same-origin redirect hops on the one final request", async () => {
     const browser = await startFakeCdpBrowser({ redirectWithinOrigin: true });
     trackBrowser(browser);
-    const result = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
-    );
+    const result = await inspectAllowedPage(new CdpBrowserProvider(), browser);
 
     if (!result.ok) throw result.error;
     expect(result.value.network.requests).toHaveLength(1);
@@ -228,14 +222,7 @@ describe("CdpBrowserProvider: network 1", () => {
       redirectToDisallowedOrigin: true,
     });
     trackBrowser(browser);
-    const result = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
-    );
+    const result = await inspectAllowedPage(new CdpBrowserProvider(), browser);
 
     if (!result.ok) throw result.error;
     expect(result.value.network.requests).toEqual([]);
@@ -246,14 +233,7 @@ describe("CdpBrowserProvider: network 1", () => {
       redirectFromDisallowedOrigin: true,
     });
     trackBrowser(browser);
-    const result = await new CdpBrowserProvider().inspectPage(
-      inspectWebPageInputSchema.parse({
-        cdp_endpoint: browser.endpoint,
-        allowed_origins: [browser.allowedOrigin],
-        target_id: "allowed-page",
-        observation_ms: 0,
-      }),
-    );
+    const result = await inspectAllowedPage(new CdpBrowserProvider(), browser);
 
     if (!result.ok) throw result.error;
     expect(result.value.network.requests).toHaveLength(1);

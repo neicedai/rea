@@ -1,8 +1,5 @@
 import { z } from "incur";
 
-import { compareManagedMemberPaths } from "../application/managed/ManagedMemberComparisonService.js";
-import { verifyManagedNativeBoundariesEvidence } from "../application/managed/ManagedNativeVerificationService.js";
-import { importManagedReconstructionEvidence } from "../application/managed/ManagedReconstructionService.js";
 import type { DirectAnalysis } from "../composition/directAnalysis.js";
 import { parseCliJsonInput } from "../cliJsonInput.js";
 import { projectAnalysisError } from "../domain/analysisErrorProjection.js";
@@ -99,6 +96,8 @@ const registerCompareManagedMembers = (
     args: compareManagedMemberArgs,
     run: ({ args }) =>
       logCliCommand(logger, "compare-managed-members", async () => {
+        const { compareManagedMemberPaths } =
+          await import("../application/managed/ManagedMemberComparisonService.js");
         const result = await compareManagedMemberPaths({
           leftPath: args.leftPath,
           rightPath: args.rightPath,
@@ -132,6 +131,8 @@ const registerImportManagedReconstruction = (
           "import-managed-reconstruction",
         );
         if (!input.ok) return input.error;
+        const { importManagedReconstructionEvidence } =
+          await import("../application/managed/ManagedReconstructionService.js");
         const result = importManagedReconstructionEvidence(input.value);
         return result.ok ? result.value : projectAnalysisError(result.error);
       }),
@@ -157,6 +158,8 @@ const registerVerifyManagedNativeBoundaries = (
           "verify-managed-native-boundaries",
         );
         if (!input.ok) return input.error;
+        const { verifyManagedNativeBoundariesEvidence } =
+          await import("../application/managed/ManagedNativeVerificationService.js");
         const result = verifyManagedNativeBoundariesEvidence(input.value);
         return result.ok ? result.value : projectAnalysisError(result.error);
       }),
