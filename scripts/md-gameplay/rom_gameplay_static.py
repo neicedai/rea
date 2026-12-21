@@ -270,7 +270,7 @@ def enrich(book, mechanics=None, *, cache=None, reports=None):
     effect = skill_effect_from_reports(reports)
     if effect:
         mechanics.setdefault("skills", {})["effectFormula"] = effect
-    combat = combat_formula_from_reports(reports, effect=effect)
+    combat = combat_formula_from_reports(reports)
     if combat:
         mechanics["combatFormulas"] = combat
     book["staticMechanics"] = mechanics
@@ -374,7 +374,7 @@ def skill_effect_from_reports(reports, *, source="existing-static-report"):
     return None
 
 
-def combat_formula_from_reports(reports, *, effect=None, source="existing-static-report"):
+def combat_formula_from_reports(reports, *, source="existing-static-report"):
     """Expose the ROM-derived hit, damage, critical, and status contracts.
 
     The implementation report is the authority for this section.  We retain
