@@ -188,6 +188,10 @@ def handbook(book, checks, extra):
             combat = mech.get('combatFormulas', {})
             ccov = combat.get('coverage', {})
             yield f"- 战斗公式交接层使用 {combat.get('format', '未生成')}，保留普通攻击的闪避门槛、攻防差、地形倍率、类型修正、暴击表、模式修正、两次浮动和 HP 扣除程序，以及技能的抗性/随机字段。当前直接伤害规则={'已确认' if ccov.get('directDamageRule') else '未确认'}，技能规则={'已确认' if ccov.get('skillRule') else '未确认'}，异常/状态入口 {ccov.get('statusEntryRows', 0):,} 条，技能效果总入口 {ccov.get('effectEntryRows', 0):,} 条。"
+            ai_combat = mech.get('aiCombat', {})
+            acov = ai_combat.get('coverage', {})
+            order = ai_combat.get('actionOrder', {})
+            yield f"- 敌人 AI 交接层使用 {ai_combat.get('format', '未生成')}，已保留行为序列、物品/技能/普攻候选、48×48 地图地形代价扩展、武器射程、目标评分、行动组、最终选敌、支援和空路径重试。移动/候选覆盖={'已确认' if acov.get('movementAndCandidates') else '未确认'}，结算覆盖 {acov.get('battleSettlements', 0):,} 场。全局行动顺序明确标为 {order.get('status', 'unknown')}，未把缺失的 initiative 规则当作 ROM 事实。"
     if WORLD in extra:
         yield "- ROM剧情证据.json 保存本次从镜像得到的脚本、程序与事件依据。玩法实现规格.json 使用同一镜像摘要，配套玩法验收用例.json。实现时分开处理已推导规则、候选和设计默认值。"
     cases = checks["ramCases"]

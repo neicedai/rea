@@ -143,6 +143,12 @@ def verify(book):
                 require(isinstance(coverage.get("statusEntryRows", 0), int), "异常状态覆盖统计无效")
                 require(isinstance(combat.get("statusEffects", []), list), "异常状态表无效")
                 require(combat.get("directDamage") is not None or combat.get("skillResolution") is not None, "战斗公式没有规则")
+            ai_combat = static.get("aiCombat")
+            if ai_combat is not None:
+                require(ai_combat.get("format") == "rea.rom-ai-combat/1", "AI 战斗格式不匹配")
+                require(ai_combat.get("status") == "derived", "AI 战斗规则缺失")
+                require(isinstance(ai_combat.get("pipeline"), dict), "AI 决策管线缺失")
+                require(isinstance(ai_combat.get("outcome", {}).get("settlements", []), list), "战役结算表无效")
     glyphs = {(g["first"], g["code"]): g for g in book["glyphs"]}
     require(len(glyphs) == len(book["glyphs"]), "同一字库重复字码")
     for key, g in glyphs.items():

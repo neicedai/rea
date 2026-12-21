@@ -273,6 +273,9 @@ def enrich(book, mechanics=None, *, cache=None, reports=None):
     combat = combat_formula_from_reports(reports)
     if combat:
         mechanics["combatFormulas"] = combat
+    ai_combat = ai_combat_from_reports(reports)
+    if ai_combat:
+        mechanics["aiCombat"] = ai_combat
     book["staticMechanics"] = mechanics
     return book
 
@@ -539,6 +542,125 @@ def combat_formula_from_reports(reports, *, source="existing-static-report"):
             "skillRule": skill is not None,
             "statusEntryRows": len(status_entries),
             "effectEntryRows": sum(effect_kinds.values()),
+        },
+    }
+
+
+def ai_combat_from_reports(reports, *, source="existing-static-report"):
+    """Normalize the enemy decision pipeline and battle outcome checks.
+
+    This is deliberately a report-to-contract adapter.  It does not infer a
+    turn initiative formula from action traces.  When the ROM report has no
+    independent initiative rule, that absence is explicit in ``actionOrder``
+    so a game implementation can choose a documented default without
+    confusing it with a ROM observation.
+    """
+    if not isinstance(reports, dict):
+        return None
+    rules = {}
+    for report in reports.values():
+        if not isinstance(report, dict):
+            continue
+        for row in report.get("rules", ()):
+            if isinstance(row, dict) and row.get("id"):
+                rules[row["id"]] = row
+    wanted = (
+        "ai.behavior.df4e", "ai.score.c9b2", "ai.group.eefa", "ai.rank.eefa",
+        "ai.physical.d094", "ai.zone.e848", "ai.action.e654", "ai.board.c820",
+        "ai.support.e2a6", "ai.empty.f8c2", "ai.plan.df02", "combat.strike.df02",
+        "combat.0", "loss.shift",
+    )
+    if not any(key in rules for key in wanted):
+        return None
+
+    def pick(ident, keys):
+        row = rules.get(ident)
+        if not isinstance(row, dict):
+            return None
+        params = row.get("parameters", {})
+        if not isinstance(params, dict):
+            params = {}
+        out = {
+            "id": row.get("id"), "title": row.get("title"),
+            "source": row.get("source"), "basis": row.get("basis"),
+            "when": row.get("when"), "then": row.get("then"),
+            "scope": row.get("scope"),
+        }
+        for key in keys:
+            if key in params:
+                out[key] = params[key]
+        return out
+
+    behavior = pick("ai.behavior.df4e", ("kind", "selector", "getter", "offset", "mask", "table", "resultRegister", "resultMask", "profiles", "handlers", "preparation"))
+    scoring = pick("ai.score.c9b2", ("kind", "offsets", "bits", "dispatch", "policies", "terrain", "estimate", "flags", "random"))
+    groups = pick("ai.group.eefa", ("kind", "arrays", "force", "draws", "empty", "noGroup", "registers", "choices", "commands", "word", "byte"))
+    ranking = pick("ai.rank.eefa", ("kind", "order", "specialOrder", "specialGroup", "field", "orderTable", "specialTable", "sideBit", "category", "categoryShift", "cutoff", "arrays", "force", "empty", "noGroup", "registers", "word", "byte"))
+    physical = pick("ai.physical.d094", ("kind", "grid", "range", "occupancy", "ignoreOccupant", "policy", "hp", "coordinates", "status", "bounds", "targetList", "selector"))
+    zone = pick("ai.zone.e848", ("kind", "field", "shapes", "table", "alignment", "entry", "restore", "rings", "tracking", "previous", "empty", "arms", "conditional", "vector", "exclude", "bounds", "alignRegister", "tieMask", "mark", "wall", "behavior", "physical"))
+    action = pick("ai.action.e654", ("kind", "scoring", "selection", "ranking", "physical", "outputs", "pass"))
+    board = pick("ai.board.c820", ("kind", "physical", "action", "order", "groups", "arguments", "policyMask", "policyShift", "slots", "empty", "levelStep", "offset", "mp", "itemSkills", "skillOffset", "limit", "zone", "support", "returnMove"))
+    support = pick("ai.support.e2a6", ("kind", "board", "checks"))
+    empty = pick("ai.empty.f8c2", ("kind", "entry", "output", "end", "trace", "reverse", "pointRegister", "scan", "nextRing", "physical"))
+    plan = pick("ai.plan.df02", ("kind", "entry", "stop", "board", "checks"))
+    strike = pick("combat.strike.df02", ("kind", "plan", "damage", "command", "scope", "checks"))
+    outcome = pick("combat.0", ("kind", "sides", "leader", "precedence", "absentHP", "hpOffset"))
+    loss = pick("loss.shift", ("kind", "width", "bits", "address"))
+    settlements = []
+    for ident, row in rules.items():
+        if not ident.startswith("battle.") or not isinstance(row, dict):
+            continue
+        params = row.get("parameters", {})
+        if isinstance(params, dict):
+            settlements.append({
+                "id": ident, "title": row.get("title"), "basis": row.get("basis"),
+                "index": params.get("index"), "area": params.get("area"),
+                "mustBeOff": params.get("mustBeOff", []),
+                "enable": params.get("enable"), "completion": params.get("completion"),
+                "when": row.get("when"), "then": row.get("then"),
+            })
+    settlements.sort(key=lambda row: (row.get("index") is None, row.get("index", 0)))
+    return {
+        "format": "rea.rom-ai-combat/1",
+        "status": "derived",
+        "basis": "named static ROM rules",
+        "source": source,
+        "pipeline": {
+            "behavior": behavior,
+            "board": board,
+            "zone": zone,
+            "candidates": physical,
+            "scoring": scoring,
+            "groups": groups,
+            "ranking": ranking,
+            "action": action,
+            "support": support,
+            "emptyMovement": empty,
+            "plan": plan,
+            "strike": strike,
+        },
+        "actionOrder": {
+            "status": "unknown",
+            "basis": "no independent initiative/turn-order rule in the supplied static report",
+            "confirmedWithinActor": ["item", "skill", "physical", "behavior sequence left-to-right", "candidate score descending slots"],
+            "unresolved": ["global actor initiative", "round transition order", "special forced-action precedence"],
+        },
+        "outcome": {
+            "battleCheck": outcome,
+            "lossUpdate": loss,
+            "settlements": settlements,
+            "status": "derived",
+            "sequence": ["count live party", "if party empty -> loss", "count live opponents", "if opponents empty -> victory", "otherwise continue", "on first victory apply battle completion writes"],
+        },
+        "coverage": {
+            "behavior": behavior is not None,
+            "movementAndCandidates": physical is not None and zone is not None,
+            "scoring": scoring is not None,
+            "groupSelection": groups is not None,
+            "targetRanking": ranking is not None,
+            "actionCommand": action is not None,
+            "support": support is not None,
+            "battleOutcome": outcome is not None,
+            "battleSettlements": len(settlements),
         },
     }
 

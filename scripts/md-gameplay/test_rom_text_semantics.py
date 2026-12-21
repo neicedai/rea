@@ -132,6 +132,19 @@ class RomTextSemanticsTests(unittest.TestCase):
         self.assertEqual(result["summary"]["hit"]["formula"], "hit = hitRoll > 0")
         self.assertIn("proc = hit", result["summary"]["critical"]["formula"])
 
+    def test_ai_combat_keeps_pipeline_and_unknown_action_order_explicit(self):
+        result = static.ai_combat_from_reports({"spec": {"rules": [
+            {"id": "ai.physical.d094", "title": "物理候选", "parameters": {"grid": {"width": 48}}},
+            {"id": "ai.zone.e848", "title": "限制区域", "parameters": {"shapes": ["cost"]}},
+            {"id": "ai.behavior.df4e", "title": "行为", "parameters": {"profiles": []}},
+            {"id": "combat.0", "title": "胜负", "parameters": {"precedence": ["loss", "win"]}},
+            {"id": "battle.0", "title": "战役", "parameters": {"index": 0, "area": 63}},
+        ]}})
+        self.assertEqual(result["format"], "rea.rom-ai-combat/1")
+        self.assertEqual(result["actionOrder"]["status"], "unknown")
+        self.assertTrue(result["coverage"]["movementAndCandidates"])
+        self.assertEqual(result["coverage"]["battleSettlements"], 1)
+
     def test_cache_portrait_catalog_and_member_binding_are_candidates(self):
         out = {
             "rom": "c" * 64,
