@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 import rom_text_cache as cache
+import rom_gameplay_static as static
 import rom_text_semantics as semantics
 
 
@@ -55,3 +56,40 @@ class RomTextSemanticsTests(unittest.TestCase):
             p = Path(root) / "cache.json"
             p.write_text(json.dumps({"rom": "b" * 64, "portraits": [], "fonts": []}), encoding="utf8")
             self.assertEqual(cache.load(p, out), {})
+
+    def test_static_mechanics_keeps_category_counts_and_provenance(self):
+        mechanics = static.from_reports({
+            "rules.json": {
+                "rules": [{"id": "damage.direct", "formula": ["attack", "defense"]}],
+                "unknowns": ["special action"],
+            },
+            "ai.json": {"decisions": [{"targetScore": 3}]},
+        })
+        self.assertEqual(mechanics["format"], "rea.rom-static-mechanics/1")
+        self.assertGreaterEqual(mechanics["battle"]["count"], 1)
+        self.assertGreaterEqual(mechanics["ai"]["count"], 1)
+        self.assertEqual(mechanics["battle"]["count"], len(mechanics["battle"]["candidates"]))
+        self.assertTrue(mechanics["battle"]["candidates"][0]["path"].startswith("/"))
+        self.assertEqual(mechanics["unknowns"][0]["source"], "rules.json")
+
+    def test_cache_portrait_catalog_and_member_binding_are_candidates(self):
+        out = {
+            "rom": "c" * 64,
+            "actors": [{"id": "member/0", "kind": "member", "index": 0, "name": "队长"}],
+            "glyphs": [],
+            "records": [{"id": "t000064", "start": 100, "tokens": []}],
+        }
+        with tempfile.TemporaryDirectory() as root:
+            p = Path(root) / "cache.json"
+            p.write_text(json.dumps({
+                "rom": out["rom"],
+                "portraits": [{"id": "face/0", "slot": 0, "entry": 10, "pointer": 20, "name": "队长"}],
+                "cast": [{"combatId": 0, "name": "队长", "portraits": ["face/0"]}],
+                "records": [{"offset": 100, "voices": [{"label": "队长", "portraits": ["face/0"]}]}],
+                "fonts": [],
+            }), encoding="utf8")
+            evidence = cache.load(p, out)
+        self.assertEqual(evidence["portraitCatalog"][0]["status"], "cache-candidate")
+        self.assertEqual(evidence["portraitBindings"][0]["actor"], "member/0")
+        semantics.enrich(out, {"semanticEvidence": evidence})
+        self.assertEqual(out["semantic"]["speakerResolution"]["cacheDialogueCount"], 1)

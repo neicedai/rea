@@ -167,6 +167,9 @@ def handbook(book, checks, extra):
         glyphs = sem.get("glyphEvidence", {}).get("counts", {})
         yield f"- 语义归并层把 {sp.get('resolvedUtterances', 0):,} 段头像对白连接到姓名候选，另保留 {sp.get('unresolvedUtterances', 0):,} 段未确认头像对白。{cache_note}触发条件按标志、交互对象、显示路径、代码选择和问题分开保存，另有 {location_events:,} 个地图位置入口和 {intrinsic_events:,} 个带原生事件表谓词的入口，真正未确认事件为 {len(sem.get('unresolvedConditions', [])):,} 个。"
         yield f"- 文本用途分类为 {usage.get('linked', 0):,} 条已关联、{usage.get('empty-sentinel', 0):,} 条空哨兵、{usage.get('control-only-unlinked', 0):,} 条控制型未关联、{usage.get('unlinked-text-candidate', 0):,} 条未关联文本候选。动态代入 {dyn.get('count', 0):,} 处，字形证据保留 {sum(v for k, v in glyphs.items() if k in ('disputed', 'parallel-candidate', 'punctuation-candidate', 'check-reading', 'repertoire-candidate')):,} 条待复核。"
+        if book.get("staticMechanics"):
+            mech = book["staticMechanics"]
+            yield f"- `staticMechanics` 保留静态战斗、成长和 AI 证据，当前可交接候选数为战斗 {mech['battle']['count']:,}、成长 {mech['growth']['count']:,}、AI {mech['ai']['count']:,}，报告中匹配到的总项分别为 {mech['battle'].get('matched', mech['battle']['count']):,}、{mech['growth'].get('matched', mech['growth']['count']):,}、{mech['ai'].get('matched', mech['ai']['count']):,}。每项均带原始报告路径和 basis，未确认字段留在 unknowns。"
     if WORLD in extra:
         yield "- ROM剧情证据.json 保存本次从镜像得到的脚本、程序与事件依据。玩法实现规格.json 使用同一镜像摘要，配套玩法验收用例.json。实现时分开处理已推导规则、候选和设计默认值。"
     cases = checks["ramCases"]
@@ -209,6 +212,7 @@ def view(out, book):
         "calls",
         "commandPaths",
         "semantic",
+        "staticMechanics",
     )
     display = {k: book[k] for k in fields if k in book}
     display["pools"] = [

@@ -110,6 +110,12 @@ def verify(book):
             [x.get("event") for x in events] == list(range(len(events))),
             "事件语义索引不连续",
         )
+        static = book.get("staticMechanics")
+        if static is not None:
+            require(static.get("format") == "rea.rom-static-mechanics/1", "静态机制格式不匹配")
+            for category in ("battle", "growth", "ai"):
+                row = static.get(category, {})
+                require(row.get("count", 0) == len(row.get("candidates", [])), f"静态机制统计不一致 {category}")
     glyphs = {(g["first"], g["code"]): g for g in book["glyphs"]}
     require(len(glyphs) == len(book["glyphs"]), "同一字库重复字码")
     for key, g in glyphs.items():

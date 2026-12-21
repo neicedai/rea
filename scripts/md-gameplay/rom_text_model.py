@@ -322,6 +322,8 @@ def analyze(b, platform, world=None, *, enabled=True):
     relationships(out)
     from rom_text_semantics import enrich
     enrich(out, world)
+    from rom_gameplay_static import enrich as enrich_static
+    enrich_static(out, (world or {}).get("mechanicsEvidence") if isinstance(world, dict) else None)
     out["verification"] = origin_check(out)
     out["summary"] = summary(out)
     for key in list(out):

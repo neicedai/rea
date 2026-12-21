@@ -1,0 +1,169 @@
+"""Title-neutral static gameplay evidence for ROM handoff packages.
+
+The module only normalizes facts already produced by a static ROM analysis or
+an exact-digest cache.  It deliberately keeps provenance and confidence on
+every candidate.  A value from a report is never silently promoted to a ROM
+proof, and missing coverage is reported as an unknown.
+"""
+
+from collections import Counter
+import re
+
+
+FORMAT = "rea.rom-static-mechanics/1"
+_CATEGORY_TOKENS = {
+    "battle": (
+        "battle", "combat", "damage", "attack", "strike", "skill", "spell",
+        "hp", "hit", "evasion", "critical", "victory", "loss", "win",
+    ),
+    "growth": (
+        "growth", "progression", "level", "experience", "exp", "class",
+        "promotion", "promote", "job", "stat", "attribute", "roster",
+    ),
+    "ai": (
+        "ai", "behavior", "behaviour", "target", "chooser", "decision",
+        "score", "rank", "candidate", "movement", "action", "support",
+        "group", "policy", "tactical", "heal",
+    ),
+}
+_FORMULA_TOKENS = ("formula", "damage", "score", "rank", "growth", "level", "exp", "power")
+
+
+def _category(key, path, value=None):
+    # A report path is the primary classifier.  A scalar id/title is allowed
+    # to carry a namespaced label such as ``ai.rank``.  Arbitrary nested values
+    # are excluded because their prose often mentions another subsystem.
+    path_text = f"{key} {' '.join(path)}".casefold()
+    value_hint = ""
+    if key.casefold() in {"id", "title", "kind", "category", "ref"} and isinstance(value, str):
+        value_hint = value[:240].casefold()
+    text = f"{path_text} {value_hint}"
+    hits = [name for name, tokens in _CATEGORY_TOKENS.items() if any(
+        (t in text if len(t) > 3 else re.search(rf"(?<![a-z]){re.escape(t)}(?![a-z])", text))
+        for t in tokens
+    )]
+    return hits[0] if len(hits) == 1 else ("battle" if "battle" in hits else None)
+
+
+def _compact(value, depth=0, limit=12000):
+    """Bound report excerpts so a handoff remains portable."""
+    if depth > 3:
+        return "<nested>"
+    if isinstance(value, dict):
+        out = {}
+        for key in list(value)[:80]:
+            out[str(key)] = _compact(value[key], depth + 1, limit)
+        if len(value) > 80:
+            out["_truncatedKeys"] = len(value) - 80
+        return out
+    if isinstance(value, list):
+        rows = [_compact(v, depth + 1, limit) for v in value[:48]]
+        if len(value) > 48:
+            rows.append({"_truncatedItems": len(value) - 48})
+        return rows
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        text = value if not isinstance(value, str) else value[:limit]
+        return text
+    return repr(value)[:limit]
+
+
+def _walk(value, path=()):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            p = (*path, str(key))
+            yield p, str(key), child
+            yield from _walk(child, p)
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            yield from _walk(child, (*path, str(index)))
+
+
+def from_reports(reports, *, sources=None, limit=96):
+    """Collect category candidates from already generated static reports.
+
+    ``reports`` is a mapping of source name to decoded JSON.  The output is
+    useful even when a report is partial.  Each candidate records its JSON path
+    and source, so a consumer can inspect the original evidence.
+    """
+    reports = reports if isinstance(reports, dict) else {}
+    sources = sources or list(reports)
+    categories = {name: [] for name in _CATEGORY_TOKENS}
+    matched = Counter()
+    formula_candidates = []
+    unknowns = []
+    for source, report in reports.items():
+        if not isinstance(report, (dict, list)):
+            continue
+        # First retain named rule objects as the primary handoff facts.  This
+        # keeps formulas and AI policies together instead of reducing them to
+        # unrelated scalar leaves.
+        for path, key, value in _walk(report):
+            if isinstance(value, dict) and (value.get("id") or value.get("title") or value.get("kind")):
+                label = " ".join(str(value.get(k, "")) for k in ("id", "title", "kind"))
+                category = _category(label, path, label) or _category(key, path, value)
+                if category:
+                    matched[category] += 1
+                if category and len(categories[category]) < limit:
+                    categories[category].append({
+                        "path": "/" + "/".join(path),
+                        "source": source,
+                        "basis": "static-report",
+                        "status": "derived",
+                        "id": value.get("id"),
+                        "title": value.get("title"),
+                        "kind": value.get("kind"),
+                        "value": _compact(value),
+                    })
+            category = _category(key, path, value)
+            # Prefer structured report nodes.  Scalar leaves such as generic
+            # ``entry`` or ``expected`` are not useful mechanism identities.
+            meaningful_scalar = key.casefold() in {
+                "formula", "damage", "score", "title", "id", "kind", "when", "then",
+            }
+            if category and (isinstance(value, (dict, list)) or meaningful_scalar):
+                matched[category] += 1
+            if category and (isinstance(value, (dict, list)) or meaningful_scalar) and len(categories[category]) < limit:
+                row = {
+                    "path": "/" + "/".join(path),
+                    "source": source,
+                    "basis": "static-report",
+                    "status": "derived" if isinstance(value, (dict, list)) else "observed",
+                    "value": _compact(value),
+                }
+                categories[category].append(row)
+            if any(token in f"{key} {' '.join(path)}".casefold() for token in _FORMULA_TOKENS):
+                if len(formula_candidates) < limit:
+                    formula_candidates.append({
+                        "path": "/" + "/".join(path),
+                        "source": source,
+                        "value": _compact(value),
+                        "basis": "static-report",
+                    })
+        if isinstance(report, dict):
+            for key in ("unknowns", "pending", "unresolved"):
+                value = report.get(key)
+                if value:
+                    unknowns.append({"source": source, "field": key, "value": _compact(value)})
+
+    out = {
+        "format": FORMAT,
+        "basis": "ROM-static-reports-and-exact-digest-cache",
+        "sources": list(sources),
+        "battle": {"count": len(categories["battle"]), "matched": matched["battle"], "candidates": categories["battle"]},
+        "growth": {"count": len(categories["growth"]), "matched": matched["growth"], "candidates": categories["growth"]},
+        "ai": {"count": len(categories["ai"]), "matched": matched["ai"], "candidates": categories["ai"]},
+        "formulaCandidates": formula_candidates,
+        "unknowns": unknowns,
+    }
+    out["counts"] = {key: out[key]["count"] for key in ("battle", "growth", "ai")}
+    return out
+
+
+def enrich(book, mechanics=None):
+    """Attach a normalized mechanics section to a narrative book."""
+    if not mechanics:
+        return book
+    if mechanics.get("format") != FORMAT:
+        raise ValueError("静态机制证据格式不匹配")
+    book["staticMechanics"] = mechanics
+    return book

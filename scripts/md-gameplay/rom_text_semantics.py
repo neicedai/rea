@@ -251,6 +251,46 @@ def enrich(out, world=None):
                     "basis": "proven-display-handler",
                 })
 
+    # A model may expose a member/name table without exposing a portrait token
+    # in the text stream.  Keep exact-digest cache bindings in that case so a
+    # reconstruction tool can connect the roster to its avatar candidates
+    # without pretending that a speaker was observed in a given line.
+    portrait_catalog = list(evidence.get("portraitCatalog", ())) if isinstance(evidence, dict) else []
+    portrait_bindings = list(evidence.get("portraitBindings", ())) if isinstance(evidence, dict) else []
+    dialogue_candidates = list(evidence.get("dialogueRecords", ())) if isinstance(evidence, dict) else []
+    for binding in portrait_bindings:
+        actor = actors.get(binding.get("actor"))
+        if actor is not None:
+            actor["portraitCandidates"] = list(binding.get("portraits", ()))
+            actor["portraitBasis"] = "exact-static-cache"
+    # Join cache dialogue rows by the exact ROM byte offset.  The result is a
+    # candidate relation, since the cache is an independent static pass and
+    # the current extractor may not expose the portrait control token.
+    by_offset = {
+        offset: r
+        for r in out.get("records", ())
+        for offset in (r.get("start"), r.get("payload"))
+        if offset is not None
+    }
+    cache_dialogue_links = []
+    for row in dialogue_candidates:
+        record = by_offset.get(row.get("offset"))
+        if not record:
+            continue
+        for voice in row.get("voices", ()):
+            face = next((x for x in voice.get("portraits", ()) if str(x).startswith("face/")), None)
+            cache_dialogue_links.append({
+                "record": record.get("id"),
+                "offset": row.get("offset"),
+                "name": voice.get("label"),
+                "portrait": face,
+                "actor": voice.get("actor"),
+                "slot": voice.get("slot"),
+                "requires": voice.get("requires", []),
+                "basis": "exact-static-cache-offset",
+                "speakerStatus": "cache-candidate",
+            })
+
     event_conditions = []
     route_by_entry = defaultdict(list)
     for row in out.get("routes", ()):
@@ -328,6 +368,11 @@ def enrich(out, world=None):
             "cacheResolvedUtterances": sum(1 for x in speaker_links if x.get("speakerStatus") == "cache-candidate"),
             "unresolvedUtterances": sum(1 for x in speaker_links if x.get("status") == "unresolved-portrait"),
             "unresolvedPortraits": unresolved_portraits,
+            "cachePortraitCatalog": portrait_catalog,
+            "cachePortraitBindings": portrait_bindings,
+            "boundActorCount": len({x.get("actor") for x in portrait_bindings if x.get("actor")}),
+            "cacheDialogueLinks": cache_dialogue_links,
+            "cacheDialogueCount": len(cache_dialogue_links),
         },
         "dialogueRelations": speaker_links,
         "recordConditions": relation_rows,

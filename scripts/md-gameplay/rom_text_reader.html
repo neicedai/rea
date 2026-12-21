@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>剧情与对白 · REA</title>
+<style>
+:root{color-scheme:light;--bg:#f5f3ec;--paper:#fffef9;--ink:#202f2d;--sub:#596866;--rail:#d8dfd6;--sea:#00665d;--blue:#e0f0e9;--red:#944828;--sand:#f6e9d8;--serif:"Songti SC","Noto Serif CJK SC",serif;font:15px/1.6 -apple-system,"PingFang SC","Microsoft Yahei",sans-serif;color:var(--ink)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg)}header,.spread{max-width:1500px;margin:auto}header{display:flex;align-items:center;gap:20px;padding:18px 32px 15px;justify-content:space-between}
+h1,h2,h3,p{margin:0}h1{font:700 26px/1.2 var(--serif);letter-spacing:.04em}small,.muted{font-size:13px;color:var(--sub)}a{color:var(--sea);text-decoration-thickness:1px;text-underline-offset:4px}button,input,select{color:inherit;font:inherit;border-radius:6px;border:1px solid var(--rail);background:var(--paper);padding:6px 10px;min-width:0}button{cursor:pointer;touch-action:manipulation}button:disabled{opacity:.44;cursor:default}button:not(:disabled):hover,.choice[aria-current=true]{background:var(--blue);color:var(--sea)}
+:focus-visible{outline:3px solid var(--sea);outline-offset:2px}.brand,.row,.tagline,.links{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.word{font:600 17px/1.4 ui-monospace,monospace;letter-spacing:.12em;border:1.5px solid var(--sea);color:var(--sea);border-radius:4px;padding:2px 6px}.links{font-size:14px;gap:20px}.spread{padding:0 32px 22px;display:grid;grid-template-columns:clamp(310px,30%,400px) minmax(0,1fr);gap:18px;height:calc(100dvh - 69px);min-height:550px}
+aside,main{border:1px solid var(--rail);background:var(--paper);border-radius:13px;min-width:0}aside{display:flex;flex-direction:column;overflow:hidden}#filter{padding:18px 16px 10px;display:grid;grid-template-columns:1fr 1fr;gap:8px}#q,.full{grid-column:1/-1}.filter-label{display:flex;justify-content:space-between;align-items:center}#total{font:600 14px ui-monospace,monospace}
+#list{overflow:auto;flex:1;border-block:1px solid var(--rail)}.choice{display:block;border:none;border-bottom:1px solid var(--rail);border-radius:0;padding:12px 16px 14px;width:100%;text-align:left}.choice[aria-current=true]{box-shadow:inset 4px 0 0 var(--sea)}.choice span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.choice small{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;font-size:12px}
+#pager{padding:10px 16px;justify-content:space-between}#pager button{font-size:13px}main{overflow:auto;scrollbar-gutter:stable;scroll-behavior:auto}#meta{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--rail);padding:17px 28px}.mark{border-radius:4px;padding:3px 7px;font:500 13px/1.5 -apple-system,sans-serif;background:var(--blue);color:var(--sea)}.caution{background:var(--sand);color:var(--red)}
+#detail{padding:22px 30px;overflow-wrap:anywhere}#detail h2{font:600 25px/1.4 var(--serif)}#detail h3{margin:20px 0 9px;font-size:16px}.tagline{margin:7px 0 17px;gap:6px}.speech{color:#142e2a;font:500 clamp(20px,2vw,25px)/1.72 var(--serif);letter-spacing:.03em;white-space:pre-wrap;overflow-wrap:anywhere}.turn{padding:10px 0}.turn+.turn{border-top:1px dashed var(--rail)}.turn small{display:block;margin-bottom:5px;color:var(--sea);font-weight:500}
+.note{padding:13px 16px;background:#f6f6ef;color:var(--sub);border-radius:7px;margin:12px 0;font-size:14px}.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:7px 0}.bar button,.link{font-size:13px;padding:4px 9px}details{border-top:1px solid var(--rail);padding-block:10px}summary{cursor:pointer;font-size:15px;font-weight:600;color:var(--sea)}details p{margin:7px 0}code,pre,.mono{font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:21em;overflow:auto;background:#f4f6f2;padding:12px;border-radius:7px}
+#detailsNav{display:flex;gap:5px}#detailsNav button{padding:5px 10px}#status{font-size:14px;line-height:1.45}.glyphs{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:10px 0}.glyph{display:grid;place-items:center;gap:3px;padding:5px;border:1px solid #e6e9df;border-radius:5px;font-size:12px}.glyph.suspect{background:var(--sand);border-color:#e8d3b4}.glyphs hr{flex-basis:100%;height:0;visibility:hidden;margin:0}canvas{display:block;image-rendering:pixelated}.recordRef{margin:2px 4px 2px 0;background:#eef6f2;border-color:transparent;color:var(--sea);font-size:13px;padding:3px 8px}.recordRef.current{background:var(--sea);color:white}#scope{padding:18px 30px;border-top:1px solid var(--rail);color:var(--sub);overflow-wrap:anywhere;font-size:13px}#clear{border:0;color:var(--sea);padding:0 2px;font-size:13px}#mobile{display:none}
+@media(max-width:820px){header{padding:16px;gap:10px;flex-wrap:wrap}h1{font-size:22px}.links{gap:14px;font-size:13px}.spread{height:auto;min-height:0;padding:0 12px 14px;grid-template-columns:minmax(0,1fr);gap:10px}#detail,#scope,#meta{padding:15px 17px}#status{font-size:13px}#list{max-height:210px}#filter{padding:11px 13px}#detail h2{font-size:22px}main{overflow:visible}#mobile{display:block}body.reading #list,body.reading #pager,body.reading select,body.reading #q{display:none}#meta{flex-wrap:wrap}.speech{font-size:21px}.word{font-size:14px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand"><span class="word">REA</span><h1>剧情与对白</h1><span id="system" class="muted"></span></div>
+ <nav class="links" aria-label="随包文件"><a href="编程交接.md">交接说明</a><a href="ROM剧本.md">阅读稿</a><a href="ROM剧本.json" download>结构化 JSON</a></nav>
+</header>
+<div class="spread">
+<aside aria-label="检索文本">
+ <div id="filter">
+  <div class="full filter-label"><span id="total" aria-live="polite"></span><button id="mobile">展开目录</button><button id="clear">清空筛选</button></div>
+  <input id="q" type="search" placeholder="搜索正文、人物或编号" aria-label="搜索正文、人物或编号">
+  <select id="role" aria-label="记录类型"><option value="">全部类型</option></select>
+  <select id="tag" aria-label="筛选条件"><option value="">全部条件</option><option value="linked">有入口关联</option><option value="missing">未定位入口</option><option value="fork">有分支</option><option value="review">字形待核</option><option value="actor">有人物线索</option></select>
+  <select id="person" class="full" aria-label="筛选人物"><option value="">全部人物与槽位</option></select>
+ </div>
+ <div id="list"></div>
+ <div id="pager" class="row"><button id="back">上一页</button><small id="page"></small><button id="more">下一页</button></div>
+</aside>
+<main>
+ <div id="meta"><div id="status"></div><div id="detailsNav"><button id="prev" aria-label="上一条">↑</button><button id="next" aria-label="下一条">↓</button></div></div>
+ <article id="detail"></article>
+ <div id="scope"></div>
+</main>
+</div>
+<script id="data" type="application/json">__BOOK__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const book=JSON.parse($("data").textContent), s=book.summary;
+const node=(tag,txt,cls)=>{const el=document.createElement(tag);if(txt!=null)el.textContent=txt;if(cls)el.className=cls;return el};
+const print=(x)=>JSON.stringify(x,null,2), hex=x=>x==null?"？":"0x"+x.toString(16).toUpperCase().padStart(6,"0");
+const btn=(txt,fn,cls)=>{const b=node("button",txt,cls);b.onclick=fn;return b};
+const index=(arr,k="id")=>new Map(arr.map(x=>[x[k],x]));
+const rows=index(book.records), names=index(book.actors), pools=index(book.pools), routes=index(book.routes), objects=index(book.objects), blocks=index(book.interactions);
+const questions=index(book.questions,"at"), branches=index(book.branches,"at"), glyphs=new Map(book.glyphs.map(g=>[g.first+"/"+g.code,g]));
+const links=key=>book.index.byText[key]||{};
+const actorMap=new Map();
+const label=id=>{const a=names.get(id);if(!a)return id;return (a.name||names.get(a.nameCandidate)?.name||({portrait:"头像",member:"成员", "dynamic-slot":"动态槽位"}[a.kind]||"角色")+" "+a.index)+(a.nameCandidate?"？":"")};
+for(const a of book.actors){
+ const set=new Set(book.index.byActor[a.id]||[]);
+ for(const id of set){if(!actorMap.has(id))actorMap.set(id,[]);actorMap.get(id).push(a.id)}
+ if(set.size)$("person").add(new Option(label(a.id)+" · "+a.id+"  ("+set.size+")",a.id));
+}
+for(const role of Object.keys(s.roles))$("role").add(new Option((book.roleNames[role]||role)+"  ("+s.roles[role]+")",role));
+const linked=u=>Boolean(u.routes||u.blocks||u.questions||u.points||u.code);
+const normalized=str=>str.normalize("NFKC").toLowerCase().replace(/\s/g,"");
+const searched=new Map(book.records.map(r=>[r.id,normalized([r.id,r.text,"#"+r.index,...(actorMap.get(r.id)||[]).map(label)].join(" "))]));
+const pageSize=50;
+let filtered=book.records, page=0, current=null;
+$("system").textContent=book.system+"  /  "+book.rom.slice(0,10);
+$("status").textContent=book.title;
+document.title=book.system+" · "+book.rom.slice(0,8)+" · 剧情与对白";
+$("scope").append(node("p","静态推导 · 未核实实际可达性。人名、头像归属、候选字均需校读。条目按存放顺序排列，剧情顺序请查触发路径。"),node("p","字库 "+s.fonts+" 组 · 已用字形 "+s.glyphs+" 个 · 显示路径 "+s.routes+" 条 · 分支 "+(s.questions+s.branches)+" 处 · 识字状态 "+book.ocr.status),node("p","SHA-256   "+book.rom,"mono"));
+if(book.issues.length)$("scope").append(node("pre",print(book.issues)));
+function listing(){
+ const list=$("list");list.replaceChildren();
+ for(const r of filtered.slice(page*pageSize,(page+1)*pageSize)){
+   const u=links(r.id), str=r.text.trim().replace(/\s+/g," ");
+   const b=btn(null,()=>jump(r.id,true),"choice");
+   const info=node("small");info.append(node("code",r.id+"  #"+r.index),node("span",[(book.roleNames[r.role]||r.role),u.questions||u.branches?"分支":"",r.review?"待核":""].filter(Boolean).join(" · ")));
+   b.append(info,node("span",str||"〔无可见文字〕"));
+   b.setAttribute("aria-current",String(r.id===current));list.append(b);
+ }
+ $("total").textContent=filtered.length.toLocaleString()+" / "+book.records.length.toLocaleString()+" 条";
+ $("page").textContent=(filtered.length?page+1:0)+" / "+Math.ceil(filtered.length/pageSize);
+ $("back").disabled=!page;$("more").disabled=(page+1)*pageSize>=filtered.length;
+}
+function clear(){for(const k of ["q","role","tag","person"])$(k).value=""}
+function apply(choose){
+ const q=normalized($("q").value),tag=$("tag").value,who=$("person").value,role=$("role").value;
+ filtered=book.records.filter(r=>{
+   const u=links(r.id), a=actorMap.get(r.id)||[];
+   return (!role||role===r.role)&&(!q||searched.get(r.id).includes(q))&&(!who||a.includes(who))&&(!tag||({linked:linked(u),missing:r.role==="message"&&!linked(u),fork:u.questions||u.branches,review:r.review,actor:a.length})[tag]);
+ });
+ const row=filtered.find(r=>r.id===choose)||filtered.find(r=>r.role==="message"&&r.text.trim())||filtered[0];
+ jump(row?.id||null,false);
+}
+function jump(id,explicit=false){
+ let at=filtered.findIndex(r=>r.id===id);
+ if(at<0&&rows.has(id)){clear();filtered=book.records;at=filtered.findIndex(r=>r.id===id)}
+ current=id;page=Math.max(0,Math.floor(at/pageSize));listing();render(rows.get(id));
+ $("prev").disabled=at<=0;$("next").disabled=at<0||at+1>=filtered.length;
+ $("prev").onclick=()=>jump(filtered[at-1].id,true);$("next").onclick=()=>jump(filtered[at+1].id,true);
+ if(explicit){document.body.classList.add("reading");if(id&&location.hash!=="#"+id)location.hash=id}
+ document.querySelector("main").scrollTop=0;
+ const active=$("list").querySelector('[aria-current=true]');
+ if(active&&active.getClientRects().length)active.scrollIntoView({block:"nearest"});
+ if(explicit&&window.innerWidth<=820)document.querySelector("main").scrollIntoView({block:"start"});
+}
+function details(container,title,data,open=false){
+ const d=node("details");d.append(node("summary",title));d.open=open;container.append(d);
+ if(data!=null){const p=node("pre");d.append(p);const show=()=>{if(d.open&&!p.textContent)p.textContent=print(data)};d.ontoggle=show;show()}
+ return d;
+}
+function ref(id,text){
+ const b=btn(text||id,()=>jump(id,true),"recordRef"+(id===current?" current":""));b.disabled=!rows.has(id);b.title=rows.get(id)?.text||"目标待定";return b;
+}
+function testText(a){return (a.tests||[]).map(t=>"RAM["+hex(t.address)+"] & "+t.mask+" = "+t.value).concat((a.ranges||[]).map(t=>t.lo+" ≤ RAM["+hex(t.address)+"] ≤ "+t.hi)).join(" 且 ")||"无已知前置位测试"}
+function dest(n,a){
+ const t=a.to;
+ if(t.record)n.append(ref(t.record,t.record+(t.offset?" + "+t.offset:"")));
+ else n.append(node("code",hex(t.at)+" · 待核"));
+}
+function original(r,el){
+ const pool=pools.get(r.pool);const tiles=node("div",null,"glyphs");el.append(tiles);
+ for(const t of r.tokens){
+  if(!t.codes){if(["line","page"].includes(t.kind))tiles.append(node("hr"));else if(t.display)tiles.append(node("small",t.display));continue}
+  for(const code of t.codes){
+   const g=glyphs.get(pool.fontFirst+"/"+code);if(!g)continue;
+   const f=g.forms.find(x=>x.font===pool.fontIndex&&x.variant===book.fonts[x.font].variant)||g.forms[0];if(!f)continue;
+   const n=book.fonts[f.font].size, bits=BigInt("0x"+f.bitmap).toString(2).padStart(n*n,"0");
+   const z=node("canvas");z.width=n;z.height=n;z.style.width="40px";z.style.height="40px";
+   const ctx=z.getContext("2d");ctx.fillStyle="#182f2d";
+   for(let i=0;i<bits.length;i++)if(bits[i]==="1")ctx.fillRect(i%n,Math.floor(i/n),1,1);
+   const box=node("div",null,"glyph"+(r.review?.includes(code)?" suspect":""));
+   box.append(z,node("span",(g.text||"？")+"  "+code.toString(16).toUpperCase()));
+   box.title=[hex(f.at),g.status,...(g.alternatives||[])].join(" · ");tiles.append(box);
+  }
+ }
+}
+
+
+function render(r){
+ const panel=$("detail");panel.replaceChildren();
+ if(!r){panel.append(node("h2",s.records?"没有匹配的条目":"尚未识别到正文表"),node("p",s.records?"请清空筛选或更换检索词。":"当前结果仅包含已识别结构。请查阅编程交接中的提取范围。","note"));return}
+ const u=links(r.id),people=actorMap.get(r.id)||[],top=node("div",null,"bar");
+ top.append(node("h2",(book.roleNames[r.role]||r.role)+"  #"+r.index),node("code",r.id+" · "+hex(r.payload)));
+ const tags=node("div",null,"tagline");
+ if(linked(u))tags.append(node("span","有直接关联","mark"));
+ else if(r.role==="message")tags.append(node("span","入口待核","mark caution"));
+ if(u.questions||u.branches)tags.append(node("span","分支","mark"));
+ if(r.review)tags.append(node("span",r.review.length+" 个字形待核","mark caution"));
+ for(const id of people)tags.append(btn(label(id)+" · "+id,()=>{clear();$("person").value=id;apply(r.id);document.body.classList.remove("reading")},"link"));
+ panel.append(top,tags);
+ if(r.utterances?.length){
+   for(const part of r.utterances){
+     const turn=node("div",null,"turn");
+     turn.append(node("small",part.actor?label(part.actor)+" · "+part.actor:"发言者未定"),node("div",part.text,"speech"));panel.append(turn);
+   }
+ }else panel.append(node("div",r.text.trim()||"〔本条没有可见文字〕","speech"));
+ if(u.branches||u.questions)panel.append(node("div","这是存储顺序下的文字。遇到不同的条件或回答时，实际显示的内容可能不同。","note"));
+ if(r.tokens.some(t=>t.codes)){
+  const d=details(panel,"对照原字形 · "+r.tokens.reduce((a,t)=>a+(t.codes?.length||0),0)+" 字码");d.ontoggle=()=>{if(d.open&&!d.querySelector(".glyphs"))original(r,d)};
+ }
+ for(const addr of u.questions||[]){
+   const q=questions.get(addr);const d=details(panel,"选项 "+hex(addr)+" · "+q.kind,null,true);
+   for(const a of q.arms)d.append(node("p",a.when+"  →  "+hex(a.to),"mono"));
+   details(d,"判断与返回值",q);
+ }
+ for(const addr of u.branches||[]){
+   const q=branches.get(addr);const d=details(panel,(q.kind==="choice"?"选项":"条件跳转")+" "+hex(addr),null,true);
+   for(const a of q.arms){
+     const z=node("div",null,"bar");const w=a.when;
+     z.append(node("span",(w.kind==="choice"?"回答值 "+w.value:"开关 "+w.index+(w.set?" 置位":" 清零")+(w.address!=null?" · "+testText({tests:[w]}):""))+" → ","mono"));dest(z,a);d.append(z);
+   }
+   details(d,"分支指令",q);
+ }
+ for(const id of u.blocks||[]){
+  const b=blocks.get(id);const d=details(panel,"互动 "+id+" · "+b.objects.length+" 个对象 · "+b.arms.length+" 种结果",null,true);
+  for(const key of b.objects){const o=objects.get(key);d.append(node("p",key+"  区域 "+o.area+" / "+o.grid+(o.position?"  坐标 "+o.position.join(", "):""),"muted"))}
+  for(const a of b.arms){
+    const z=node("div",null,"bar");z.append(node("span",testText(a)+(a.kind==="queued"?" → 入队":" → "),"mono"));dest(z,a);d.append(z);
+  }
+  details(d,"对象与状态变化",{block:b,objects:b.objects.map(k=>objects.get(k))});
+ }
+ for(const k of u.routes||[]){
+  const a=routes.get(k),items=a.displays.filter(x=>x.record===r.id), captions=items.map(m=>m.speaker?("槽 "+m.speaker.slot+(m.speaker.nameCandidate?" · "+label(m.speaker.nameCandidate)+"？":"")):"").filter(Boolean);
+  const d=details(panel,"路径 "+a.id+" · "+a.kind+(captions.length?" · "+[...new Set(captions)].join("、"):""),null,u.routes.length===1);
+  d.append(node("p",testText(a),"mono"),node("p",(a.ordered?"显示顺序":"已知引用，顺序待核")+" · "+a.displays.length+" 条 · 未解释步骤 "+a.opaque,"muted"));
+  const bar=node("div",null,"bar");for(const m of a.displays)bar.append(ref(m.record));d.append(bar);
+  details(d,"事件与执行前提",{events:a.events.map(i=>book.events[i]),route:a});
+ }
+ if(u.points)details(panel,"坐标关联 · "+u.points.length,u.points.map(i=>book.points[i]));
+ if(u.code)details(panel,"代码选择 · "+u.code.length,u.code.map(i=>book.codeSelections[i]));
+ if(u.incoming){
+  const z=details(panel,"从其他位置跳入 · "+u.incoming.length);for(const key of u.incoming){const x=branches.get(key);z.append(ref(x.record,x.record+" · "+hex(key)))}
+ }
+ if(u.leads)details(panel,"未闭合的调用线索 · "+u.leads.length,book.leads.filter(x=>x.record===r.id));
+ if(people.length)details(panel,"人物依据",people.map(k=>names.get(k)));
+ const commands=book.queue.filter(a=>a.record===r.id);
+ if(commands.length)details(panel,"排队事件 · "+commands.length,commands);
+ details(panel,"原始字节与指令  ·  "+hex(r.start)+" – "+hex(r.end),r);
+}
+$("clear").onclick=()=>{clear();apply();document.body.classList.remove("reading")};
+$("mobile").onclick=()=>{document.body.classList.toggle("reading");$("mobile").textContent=document.body.classList.contains("reading")?"展开目录":"收起目录"};
+for(const k of ["role","tag","person"])$(k).onchange=()=>apply();
+$("q").oninput=()=>apply();
+$("back").onclick=()=>{page--;listing();$("list").scrollTop=0};
+$("more").onclick=()=>{page++;listing();$("list").scrollTop=0};
+window.addEventListener("hashchange",()=>{const id=location.hash.slice(1);if(rows.has(id)&&id!==current)jump(id,true)});
+apply(location.hash.slice(1));
+</script>
+</body></html>

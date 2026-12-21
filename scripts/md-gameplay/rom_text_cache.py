@@ -25,13 +25,26 @@ def evidence(cache, out, *, source="existing-static-cache"):
         "sha256": cache.get("_sha256"),
         "portraits": {},
         "glyphs": {},
+        "portraitCatalog": [],
+        "portraitBindings": [],
+        "dialogueRecords": [],
     }
     actors = {a.get("id"): a for a in out.get("actors", ())}
     for row in cache.get("portraits", ()):
         ident = str(row.get("id", ""))
-        slot = row.get("slot")
+        slots = row.get("slots", ())
+        slot = row.get("slot", slots[0] if slots else None)
         if not ident.startswith("face/") or slot is None or not row.get("name"):
             continue
+        result["portraitCatalog"].append({
+            "id": ident,
+            "slot": slot,
+            "name": row.get("name"),
+            "entry": row.get("entry", (row.get("sources") or [{}])[0].get("offset")),
+            "pointer": row.get("pointer", (row.get("sources") or [{}])[0].get("offset")),
+            "compressedSha256": row.get("compressedSha256"),
+            "status": "cache-candidate",
+        })
         key = next(
             (a.get("id") for a in actors.values() if a.get("kind") == "portrait" and a.get("index") == slot),
             None,
@@ -45,6 +58,33 @@ def evidence(cache, out, *, source="existing-static-cache"):
             "name": row.get("name"),
             "compressedSha256": row.get("compressedSha256"),
         }
+    cast = cache.get("cast", ())
+    for row in cache.get("records", ()):
+        if row.get("voices") or row.get("actors"):
+            result["dialogueRecords"].append({
+                "offset": row.get("offset"),
+                "id": row.get("id"),
+                "voices": row.get("voices", []),
+                "actors": row.get("actors", []),
+                "status": "cache-candidate",
+            })
+    for actor in actors.values():
+        index = actor.get("index")
+        if index is None:
+            continue
+        for row in cast:
+            if row.get("combatId") != index:
+                continue
+            faces = [str(v) for v in row.get("portraits", ()) if str(v).startswith("face/")]
+            if faces:
+                result["portraitBindings"].append({
+                    "actor": actor.get("id"),
+                    "index": index,
+                    "name": actor.get("name") or row.get("name"),
+                    "portraits": faces,
+                    "source": "cache-cast-combatId",
+                    "status": "cache-candidate",
+                })
     codes = {}
     for row in cache.get("fonts", ()):
         for glyph in row.get("glyphs", ()):
@@ -66,7 +106,7 @@ def evidence(cache, out, *, source="existing-static-cache"):
             "offset": row.get("offset"),
             "bitmap": row.get("bitmap"),
         }
-    if not result["portraits"] and not result["glyphs"]:
+    if not result["portraits"] and not result["glyphs"] and not result["portraitCatalog"]:
         return {}
     return result
 
