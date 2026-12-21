@@ -264,9 +264,15 @@ def enrich(book, mechanics=None, *, cache=None, reports=None):
         equipment = equipment_from_cache(cache)
         if equipment["coverage"]["itemRows"] or equipment["coverage"]["skillRows"]:
             mechanics["equipment"] = equipment
-        effect = skill_effect_from_reports(reports)
-        if effect:
-            mechanics.setdefault("skills", {})["effectFormula"] = effect
+    # Report-derived combat formulas do not require a cache.  Keeping this
+    # outside the cache branch lets a ROM report provide hit/damage/status
+    # semantics even when its table cache is unavailable.
+    effect = skill_effect_from_reports(reports)
+    if effect:
+        mechanics.setdefault("skills", {})["effectFormula"] = effect
+    combat = combat_formula_from_reports(reports, effect=effect)
+    if combat:
+        mechanics["combatFormulas"] = combat
     book["staticMechanics"] = mechanics
     return book
 
@@ -366,6 +372,175 @@ def skill_effect_from_reports(reports, *, source="existing-static-report"):
                     "scope": row.get("scope"),
                 }
     return None
+
+
+def combat_formula_from_reports(reports, *, effect=None, source="existing-static-report"):
+    """Expose the ROM-derived hit, damage, critical, and status contracts.
+
+    The implementation report is the authority for this section.  We retain
+    the small instruction programs and the table rows that a reimplementation
+    needs, while keeping status entries separate from the full skill table so
+    callers can consume this contract without knowing the report layout.
+    """
+    if not isinstance(reports, dict):
+        return None
+    direct = None
+    skill = None
+    for report in reports.values():
+        if not isinstance(report, dict):
+            continue
+        for row in report.get("rules", ()):
+            if not isinstance(row, dict):
+                continue
+            if row.get("id") == "damage.direct.a9dc":
+                direct = row
+            elif row.get("id") == "skill.effect.af9c":
+                skill = row
+    if direct is None and skill is None:
+        return None
+
+    direct_parameters = direct.get("parameters", {}) if isinstance(direct, dict) else {}
+    # Keep the named blocks intact.  They contain the ROM offsets, masks,
+    # tables, and arithmetic program, and are more useful than a prose-only
+    # damage description to a porting tool.
+    direct_formula = None
+    if direct is not None and isinstance(direct_parameters, dict):
+        direct_formula = {
+            "id": direct.get("id"),
+            "title": direct.get("title"),
+            "source": direct.get("source"),
+            "basis": direct.get("basis"),
+            "when": direct.get("when"),
+            "then": direct.get("then"),
+            "program": direct_parameters.get("program", []),
+            "inputs": {
+                key: direct_parameters.get(key)
+                for key in ("base", "match", "variance", "evasion", "critical")
+                if key in direct_parameters
+            },
+            "entry": direct_parameters.get("entry"),
+            "miss": direct_parameters.get("miss"),
+            "local": direct_parameters.get("local"),
+            "missFlag": direct_parameters.get("missFlag"),
+            "checks": direct_parameters.get("checks"),
+        }
+
+    skill_parameters = skill.get("parameters", {}) if isinstance(skill, dict) else {}
+    entries = skill_parameters.get("entries", {}) if isinstance(skill_parameters, dict) else {}
+    if not isinstance(entries, dict):
+        entries = {}
+    status_kinds = {"status", "queued-state", "cleanse"}
+    status_entries = []
+    effect_kinds = Counter()
+    for key, row in entries.items():
+        if not isinstance(row, dict):
+            continue
+        effect_row = row.get("effect")
+        kind = effect_row.get("kind") if isinstance(effect_row, dict) else "unresolved"
+        effect_kinds[kind] += 1
+        if kind in status_kinds:
+            status_entries.append({
+                "id": row.get("id", key),
+                "base": row.get("base"),
+                "level": row.get("level"),
+                "cost": row.get("cost"),
+                "side": row.get("side"),
+                "power": row.get("power"),
+                "area": row.get("area"),
+                "range": row.get("range"),
+                "handler": row.get("handler"),
+                "effect": effect_row,
+                "status": "derived",
+                "source": source,
+            })
+
+    skill_formula = None
+    if skill is not None and isinstance(skill_parameters, dict):
+        skill_formula = {
+            "id": skill.get("id"),
+            "title": skill.get("title"),
+            "source": skill.get("source"),
+            "basis": skill.get("basis"),
+            "when": skill.get("when"),
+            "then": skill.get("then"),
+            "dispatch": skill_parameters.get("dispatch", {}),
+            "power": skill_parameters.get("power", {}),
+            "hit": skill_parameters.get("hit", {}),
+            "resistance": skill_parameters.get("resistance", {}),
+            "random": skill_parameters.get("random", {}),
+            "mp": skill_parameters.get("mp", {}),
+            "areas": skill_parameters.get("areas", []),
+            "ordinaryType": skill_parameters.get("ordinaryType"),
+            "outputReg": skill_parameters.get("outputReg"),
+            "sharedDamage": skill_parameters.get("sharedDamage"),
+            "statusRegister": skill_parameters.get("statusRegister"),
+            "statusField": skill_parameters.get("status"),
+            "cases": skill_parameters.get("cases"),
+        }
+    direct_inputs = direct_formula.get("inputs", {}) if isinstance(direct_formula, dict) else {}
+    evasion = direct_inputs.get("evasion", {}) if isinstance(direct_inputs.get("evasion"), dict) else {}
+    critical = direct_inputs.get("critical", {}) if isinstance(direct_inputs.get("critical"), dict) else {}
+    variance = direct_inputs.get("variance", {}) if isinstance(direct_inputs.get("variance"), dict) else {}
+    base = direct_inputs.get("base", {}) if isinstance(direct_inputs.get("base"), dict) else {}
+    summary = {
+        "hit": {
+            "formula": "hit = hitRoll > 0",
+            "missLimit": "status & 48 != 0 ? 2 : matchup != 0 ? 8 : 32",
+            "roll": "(u16(seed * 13 + 7) * u16(missLimit << 1)) >> 17",
+            "override": "overrideBits 8/1/4/2 force roll 0/1/2/3; forced branches do not advance RNG",
+            "evasionEvidence": evasion,
+        },
+        "critical": {
+            "index": "criticalCode & 15",
+            "roll": "(u16(hitRollSeed * 13 + 7) * u16(critLimit << 1)) >> 17",
+            "formula": "proc = hit && critLimit != 0 && critRoll == 0",
+            "boost": "raw = power + (proc ? power >> critical[index].shift : 0)",
+            "table": critical.get("rows", []),
+            "evidence": critical,
+        },
+        "damage": {
+            "base": "max(attack - defense, 1)",
+            "scaled": "u16(base * terrainFactor) >> 8",
+            "power": "scaled + (matchup ? scaled >> 2 : 0)",
+            "mode": "mode == 2 ? raw >> 1 : raw",
+            "variance": "max(1, adjusted - first - second) if hit else 0",
+            "bound": "(adjusted >> 3) + 1",
+            "rngDraws": 2,
+            "nextSeed": "secondSeed",
+            "terrainEvidence": base.get("factorByTile", []),
+        },
+        "status": {
+            "formula": "dispatch skill handler, then apply effect.kind set/clear/queued-state and its threshold when present",
+            "statusKinds": sorted(status_kinds),
+            "entries": "statusEffects contains every ROM entry with kind status, queued-state, or cleanse",
+            "failure": "handler fail/threshold branches remain in each entry effect object",
+        },
+    }
+    return {
+        "format": "rea.rom-combat-formulas/1",
+        "status": "derived",
+        "basis": "named static ROM rules",
+        "source": source,
+        "directDamage": direct_formula,
+        "skillResolution": skill_formula,
+        "summary": summary,
+        "statusEffects": status_entries,
+        "effectKinds": dict(sorted(effect_kinds.items())),
+        "random": {
+            "generator": "u16(seed * 13 + 7)",
+            "basis": "damage.direct.a9dc and skill.effect.af9c",
+            "direct": (direct_parameters.get("variance", {}).get("rng", {})
+                       if isinstance(direct_parameters.get("variance"), dict) else {}),
+            "skill": (skill_parameters.get("random", {})
+                      if isinstance(skill_parameters, dict) else {}),
+        },
+        "coverage": {
+            "directDamageRule": direct is not None,
+            "skillRule": skill is not None,
+            "statusEntryRows": len(status_entries),
+            "effectEntryRows": sum(effect_kinds.values()),
+        },
+    }
 
 
 def growth_from_cache(cache, *, source="existing-static-cache"):

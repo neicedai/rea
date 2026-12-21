@@ -135,6 +135,14 @@ def verify(book):
             if skills.get("effectFormula") is not None:
                 require(skills["effectFormula"].get("format") == "rea.rom-skill-effect/1", "技能效果格式不匹配")
                 require(skills["effectFormula"].get("status") == "derived", "技能效果公式缺失")
+            combat = static.get("combatFormulas")
+            if combat is not None:
+                require(combat.get("format") == "rea.rom-combat-formulas/1", "战斗公式格式不匹配")
+                require(combat.get("status") == "derived", "战斗公式缺失")
+                coverage = combat.get("coverage", {})
+                require(isinstance(coverage.get("statusEntryRows", 0), int), "异常状态覆盖统计无效")
+                require(isinstance(combat.get("statusEffects", []), list), "异常状态表无效")
+                require(combat.get("directDamage") is not None or combat.get("skillResolution") is not None, "战斗公式没有规则")
     glyphs = {(g["first"], g["code"]): g for g in book["glyphs"]}
     require(len(glyphs) == len(book["glyphs"]), "同一字库重复字码")
     for key, g in glyphs.items():

@@ -109,6 +109,29 @@ class RomTextSemanticsTests(unittest.TestCase):
         self.assertEqual(result["format"], "rea.rom-skill-effect/1")
         self.assertEqual(result["entries"]["0"]["effect"]["kind"], "damage")
 
+    def test_combat_formula_keeps_hit_critical_and_status_contract(self):
+        result = static.combat_formula_from_reports({"spec": {"rules": [
+            {"id": "damage.direct.a9dc", "title": "普通物理攻击", "parameters": {
+                "program": [["hit", [">", "roll", 0]]],
+                "evasion": {"otherwise": 32}, "critical": {"rows": [{"bound": 4}]},
+                "variance": {"rng": {"multiplier": 13, "increment": 7}},
+            }},
+            {"id": "skill.effect.af9c", "parameters": {
+                "random": {"multiplier": 13}, "entries": {
+                    "3": {"id": 3, "effect": {"kind": "status", "set": 12288}},
+                    "8": {"id": 8, "effect": {"kind": "queued-state", "set": 48}},
+                    "0": {"id": 0, "effect": {"kind": "damage"}},
+                },
+            }},
+        ]}})
+        self.assertEqual(result["format"], "rea.rom-combat-formulas/1")
+        self.assertIsNotNone(result["directDamage"])
+        self.assertEqual(result["coverage"]["statusEntryRows"], 2)
+        self.assertEqual(result["effectKinds"]["damage"], 1)
+        self.assertEqual(result["random"]["direct"]["multiplier"], 13)
+        self.assertEqual(result["summary"]["hit"]["formula"], "hit = hitRoll > 0")
+        self.assertIn("proc = hit", result["summary"]["critical"]["formula"])
+
     def test_cache_portrait_catalog_and_member_binding_are_candidates(self):
         out = {
             "rom": "c" * 64,

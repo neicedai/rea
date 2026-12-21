@@ -185,6 +185,9 @@ def handbook(book, checks, extra):
             eqcov = equipment.get('coverage', {})
             skills = mech.get('skills', {}).get('effectFormula', {})
             yield f"- 装备/道具缓存保留 {eqcov.get('itemRows', 0):,} 条物品、{eqcov.get('skillRows', 0):,} 条技能和 {eqcov.get('handlerRows', 0):,} 条处理器记录。装备允许职业位图、四槽首件有效武器、射程、属性加减、职业熟练度位和诅咒状态重算规则已写入公式。技能效果公式包含 {len(skills.get('entries', {})) if isinstance(skills.get('entries'), dict) else 0:,} 个静态处理表入口，未识别效果仍保留 unresolved。"
+            combat = mech.get('combatFormulas', {})
+            ccov = combat.get('coverage', {})
+            yield f"- 战斗公式交接层使用 {combat.get('format', '未生成')}，保留普通攻击的闪避门槛、攻防差、地形倍率、类型修正、暴击表、模式修正、两次浮动和 HP 扣除程序，以及技能的抗性/随机字段。当前直接伤害规则={'已确认' if ccov.get('directDamageRule') else '未确认'}，技能规则={'已确认' if ccov.get('skillRule') else '未确认'}，异常/状态入口 {ccov.get('statusEntryRows', 0):,} 条，技能效果总入口 {ccov.get('effectEntryRows', 0):,} 条。"
     if WORLD in extra:
         yield "- ROM剧情证据.json 保存本次从镜像得到的脚本、程序与事件依据。玩法实现规格.json 使用同一镜像摘要，配套玩法验收用例.json。实现时分开处理已推导规则、候选和设计默认值。"
     cases = checks["ramCases"]
