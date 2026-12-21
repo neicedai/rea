@@ -546,6 +546,130 @@ def combat_formula_from_reports(reports, *, source="existing-static-report"):
     }
 
 
+def turn_order_from_reports(reports, *, source="existing-static-report"):
+    """Preserve static evidence about the battle loop without inventing initiative.
+
+    The supplied reports expose an actor's behaviour/candidate pipeline and the
+    campaign battle-table scan.  They do not expose a loop that sorts all live
+    actors or resets an end-of-round counter.  Keep those gaps explicit so a
+    consumer can choose a documented implementation default instead of treating
+    storage IDs or campaign-table order as combat initiative.
+    """
+    if not isinstance(reports, dict):
+        return None
+    rules = {}
+    schedules = []
+    for report in reports.values():
+        if not isinstance(report, dict):
+            continue
+        for row in report.get("rules", ()):
+            if isinstance(row, dict) and row.get("id"):
+                rules[row["id"]] = row
+        campaign = report.get("campaign")
+        if isinstance(campaign, dict):
+            schedule = campaign.get("schedule")
+            if isinstance(schedule, dict):
+                schedules.append(schedule)
+
+    def evidence(ident):
+        row = rules.get(ident)
+        if not isinstance(row, dict):
+            return None
+        return {
+            "id": ident,
+            "title": row.get("title"),
+            "source": row.get("source"),
+            "basis": row.get("basis"),
+            "scope": row.get("scope"),
+        }
+
+    behavior = evidence("ai.behavior.df4e")
+    board = evidence("ai.board.c820")
+    action = evidence("ai.action.e654")
+    plan = evidence("ai.plan.df02")
+    outcome = evidence("combat.0")
+    battles = sorted(
+        (evidence(key) for key in rules if key.startswith("battle.")),
+        key=lambda row: (row is None, row.get("id", "") if row else ""),
+    )
+    battles = [row for row in battles if row]
+    schedule = max(schedules, key=lambda row: row.get("count", 0), default=None)
+    schedule_contract = None
+    if schedule:
+        schedule_contract = {
+            "status": "derived",
+            "kind": "campaign-selection-table",
+            "entry": schedule.get("entry"),
+            "table": schedule.get("table"),
+            "loop": schedule.get("loop"),
+            "count": schedule.get("count"),
+            "stride": schedule.get("stride"),
+            "indexRegister": schedule.get("resultReg"),
+            "areaRegister": schedule.get("areaReg"),
+            "semantics": "scan battle rows in table order and test area/eligibility flags; this is campaign selection, not actor initiative",
+            "source": "campaign.schedule",
+        }
+
+    return {
+        "format": "rea.rom-turn-order/1",
+        "status": "partial",
+        "basis": "named static ROM rules",
+        "source": source,
+        "globalActorOrder": {
+            "status": "unknown",
+            "formula": None,
+            "evidence": [e for e in (
+                evidence("ai.plan.df02"), evidence("ai.action.e654"),
+                evidence("combat.strike.df02"),
+            ) if e],
+            "storageWindows": "party/enemy ID windows identify roster slots only and do not establish initiative",
+            "unresolved": ["actor sort key or initiative field", "tie-break order", "whether dead/absent actors are skipped before dispatch"],
+        },
+        "roundTransition": {
+            "status": "unknown",
+            "formula": None,
+            "evidence": [e for e in (behavior, plan, outcome) if e],
+            "unresolved": ["end-of-round detector", "actor cursor reset", "round counter or phase transition"],
+        },
+        "withinActor": {
+            "status": "derived",
+            "behaviorSequence": "select profile by behavior mask, call handlers left-to-right, stop when result & resultMask == 0",
+            "commandPriority": ["item", "skill", "physical"],
+            "candidatePriority": "score physical candidates from highest slot down to lowest, then choose group and target",
+            "evidence": [e for e in (behavior, board, action, plan) if e],
+        },
+        "forcedActionPriority": {
+            "status": "partial",
+            "confirmed": [
+                "behavior handler code 14 emits movement command 3",
+                "group selector value 40 enters the special group branch",
+                "special group/target tie handling is applied inside target ranking",
+            ],
+            "notConfirmedAsGlobalPriority": [
+                "forced action preemption over another actor",
+                "scripted special action insertion point",
+                "round-level priority of command 3 or special groups",
+            ],
+            "evidence": [e for e in (behavior, action, plan) if e],
+        },
+        "campaignSchedule": schedule_contract,
+        "settlementOrder": {
+            "status": "derived" if outcome else "unknown",
+            "sequence": ["count live party", "if party empty -> loss", "count live opponents", "if opponents empty -> victory", "otherwise continue"],
+            "evidence": [outcome] if outcome else [],
+            "battleRows": len(battles),
+        },
+        "coverage": {
+            "withinActor": all(item is not None for item in (behavior, board, action, plan)),
+            "campaignSchedule": schedule_contract is not None,
+            "globalActorOrder": False,
+            "roundTransition": False,
+            "forcedActionPriority": behavior is not None and action is not None,
+            "settlementOrder": outcome is not None,
+        },
+    }
+
+
 def ai_combat_from_reports(reports, *, source="existing-static-report"):
     """Normalize the enemy decision pipeline and battle outcome checks.
 
@@ -619,6 +743,7 @@ def ai_combat_from_reports(reports, *, source="existing-static-report"):
                 "when": row.get("when"), "then": row.get("then"),
             })
     settlements.sort(key=lambda row: (row.get("index") is None, row.get("index", 0)))
+    turn_order = turn_order_from_reports(reports, source=source)
     return {
         "format": "rea.rom-ai-combat/1",
         "status": "derived",
@@ -644,6 +769,7 @@ def ai_combat_from_reports(reports, *, source="existing-static-report"):
             "confirmedWithinActor": ["item", "skill", "physical", "behavior sequence left-to-right", "candidate score descending slots"],
             "unresolved": ["global actor initiative", "round transition order", "special forced-action precedence"],
         },
+        "turnOrder": turn_order,
         "outcome": {
             "battleCheck": outcome,
             "lossUpdate": loss,

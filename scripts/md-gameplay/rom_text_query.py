@@ -149,6 +149,13 @@ def verify(book):
                 require(ai_combat.get("status") == "derived", "AI 战斗规则缺失")
                 require(isinstance(ai_combat.get("pipeline"), dict), "AI 决策管线缺失")
                 require(isinstance(ai_combat.get("outcome", {}).get("settlements", []), list), "战役结算表无效")
+                turn_order = ai_combat.get("turnOrder")
+                if turn_order is not None:
+                    require(turn_order.get("format") == "rea.rom-turn-order/1", "行动顺序格式不匹配")
+                    require(turn_order.get("status") in {"partial", "derived", "unknown"}, "行动顺序状态无效")
+                    for field in ("globalActorOrder", "roundTransition", "withinActor", "forcedActionPriority", "settlementOrder"):
+                        require(isinstance(turn_order.get(field), dict), f"行动顺序字段缺失: {field}")
+                    require(isinstance(turn_order.get("coverage"), dict), "行动顺序覆盖统计无效")
     glyphs = {(g["first"], g["code"]): g for g in book["glyphs"]}
     require(len(glyphs) == len(book["glyphs"]), "同一字库重复字码")
     for key, g in glyphs.items():

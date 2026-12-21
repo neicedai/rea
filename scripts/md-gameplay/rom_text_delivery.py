@@ -192,6 +192,15 @@ def handbook(book, checks, extra):
             acov = ai_combat.get('coverage', {})
             order = ai_combat.get('actionOrder', {})
             yield f"- 敌人 AI 交接层使用 {ai_combat.get('format', '未生成')}，已保留行为序列、物品/技能/普攻候选、48×48 地图地形代价扩展、武器射程、目标评分、行动组、最终选敌、支援和空路径重试。移动/候选覆盖={'已确认' if acov.get('movementAndCandidates') else '未确认'}，结算覆盖 {acov.get('battleSettlements', 0):,} 场。全局行动顺序明确标为 {order.get('status', 'unknown')}，未把缺失的 initiative 规则当作 ROM 事实。"
+            turn_order = ai_combat.get('turnOrder', {})
+            tcov = turn_order.get('coverage', {})
+            global_order = turn_order.get('globalActorOrder', {})
+            round_transition = turn_order.get('roundTransition', {})
+            forced = turn_order.get('forcedActionPriority', {})
+            schedule = turn_order.get('campaignSchedule') or {}
+            yield f"- 全局行动顺序交接层使用 {turn_order.get('format', '未生成')}，单个单位内部已确认行为序列、物品→技能→普攻命令优先级和候选评分顺序。全局单位排序={'已确认' if tcov.get('globalActorOrder') else '未确认'}，回合切换={'已确认' if tcov.get('roundTransition') else '未确认'}，特殊强制行动={'部分确认' if forced.get('status') == 'partial' else ('已确认' if tcov.get('forcedActionPriority') else '未确认')}。"
+            if schedule:
+                yield f"- 战役选择表静态扫描已还原为 {schedule.get('count', 0)} 行、步长 {schedule.get('stride', '?')} 的顺序表，但它只决定可进入的战役，不被当作战斗单位 initiative。全局排序仍为 {global_order.get('status', 'unknown')}，回合切换仍为 {round_transition.get('status', 'unknown')}。"
     if WORLD in extra:
         yield "- ROM剧情证据.json 保存本次从镜像得到的脚本、程序与事件依据。玩法实现规格.json 使用同一镜像摘要，配套玩法验收用例.json。实现时分开处理已推导规则、候选和设计默认值。"
     cases = checks["ramCases"]

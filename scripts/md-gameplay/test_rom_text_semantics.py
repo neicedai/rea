@@ -144,6 +144,11 @@ class RomTextSemanticsTests(unittest.TestCase):
         self.assertEqual(result["actionOrder"]["status"], "unknown")
         self.assertTrue(result["coverage"]["movementAndCandidates"])
         self.assertEqual(result["coverage"]["battleSettlements"], 1)
+        self.assertEqual(result["turnOrder"]["format"], "rea.rom-turn-order/1")
+        self.assertEqual(result["turnOrder"]["status"], "partial")
+        self.assertEqual(result["turnOrder"]["globalActorOrder"]["status"], "unknown")
+        self.assertEqual(result["turnOrder"]["roundTransition"]["status"], "unknown")
+        self.assertEqual(result["turnOrder"]["forcedActionPriority"]["status"], "partial")
 
     def test_cache_portrait_catalog_and_member_binding_are_candidates(self):
         out = {
