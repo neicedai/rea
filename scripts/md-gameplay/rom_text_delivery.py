@@ -181,6 +181,10 @@ def handbook(book, checks, extra):
             coverage = growth.get('coverage', {})
             cache_growth = growth.get('cacheGrowth', {})
             yield f"- `staticMechanics` 保留静态战斗、成长和 AI 证据，当前可交接候选数为战斗 {mech['battle']['count']:,}、成长 {growth.get('count', 0):,}、AI {mech['ai']['count']:,}。成长规则另外列出 party、progression、initializer 和等级/经验公式覆盖标志，当前为 {coverage}。缓存成长表提供 {cache_growth.get('coverage', {})}，属性三元组按 ROM 的 curve、base、goal 保存，等级、经验、随机成长和转职步骤引用现有静态报告，仍保留来源与证据状态。"
+            equipment = mech.get('equipment', {})
+            eqcov = equipment.get('coverage', {})
+            skills = mech.get('skills', {}).get('effectFormula', {})
+            yield f"- 装备/道具缓存保留 {eqcov.get('itemRows', 0):,} 条物品、{eqcov.get('skillRows', 0):,} 条技能和 {eqcov.get('handlerRows', 0):,} 条处理器记录。装备允许职业位图、四槽首件有效武器、射程、属性加减、职业熟练度位和诅咒状态重算规则已写入公式。技能效果公式包含 {len(skills.get('entries', {})) if isinstance(skills.get('entries'), dict) else 0:,} 个静态处理表入口，未识别效果仍保留 unresolved。"
     if WORLD in extra:
         yield "- ROM剧情证据.json 保存本次从镜像得到的脚本、程序与事件依据。玩法实现规格.json 使用同一镜像摘要，配套玩法验收用例.json。实现时分开处理已推导规则、候选和设计默认值。"
     cases = checks["ramCases"]

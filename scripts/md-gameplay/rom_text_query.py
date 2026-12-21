@@ -126,6 +126,15 @@ def verify(book):
                 require(formula.get("statGrowth", {}).get("status") == "derived", "属性成长公式缺失")
                 require(formula.get("level", {}).get("status") == "derived", "等级规则缺失")
                 require(formula.get("experience", {}).get("status") == "derived", "经验规则缺失")
+            equipment = static.get("equipment")
+            if equipment is not None:
+                require(equipment.get("format") == "rea.rom-equipment-cache/1", "装备缓存格式不匹配")
+                require(equipment.get("formula", {}).get("status") == "derived", "装备公式缺失")
+                require(equipment.get("coverage", {}).get("itemRows", 0) >= 0, "装备统计无效")
+            skills = static.get("skills", {})
+            if skills.get("effectFormula") is not None:
+                require(skills["effectFormula"].get("format") == "rea.rom-skill-effect/1", "技能效果格式不匹配")
+                require(skills["effectFormula"].get("status") == "derived", "技能效果公式缺失")
     glyphs = {(g["first"], g["code"]): g for g in book["glyphs"]}
     require(len(glyphs) == len(book["glyphs"]), "同一字库重复字码")
     for key, g in glyphs.items():

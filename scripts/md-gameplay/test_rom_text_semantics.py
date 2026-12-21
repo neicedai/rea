@@ -89,6 +89,26 @@ class RomTextSemanticsTests(unittest.TestCase):
         self.assertEqual(result["formula"]["level"]["limits"]["unpromotedJob"]["max"], 40)
         self.assertEqual(result["formula"]["experience"]["pool"]["damageOrDefeatCap"], 49)
 
+    def test_equipment_cache_keeps_item_skill_and_recalc_contract(self):
+        result = static.equipment_from_cache({"combat": {
+            "items": [{"id": 3, "offset": 100, "classes": 4, "effects": [[6, 2], [255, 0]]}],
+            "skills": [{"id": 0, "key": 0, "mp": 3, "power": 15}],
+            "handlers": [{"id": 0, "handler": 45064}],
+        }})
+        self.assertEqual(result["format"], "rea.rom-equipment-cache/1")
+        self.assertEqual(result["items"][0]["effects"][0], [6, 2])
+        self.assertEqual(result["coverage"]["skillRows"], 1)
+        self.assertIn("classAllowed", result["formula"])
+
+    def test_skill_effect_report_is_preserved(self):
+        result = static.skill_effect_from_reports({"spec": {"rules": [{
+            "id": "skill.effect.af9c", "basis": "derived", "parameters": {
+                "dispatch": {"entry": 1}, "entries": {"0": {"effect": {"kind": "damage"}}}
+            }
+        }]}})
+        self.assertEqual(result["format"], "rea.rom-skill-effect/1")
+        self.assertEqual(result["entries"]["0"]["effect"]["kind"], "damage")
+
     def test_cache_portrait_catalog_and_member_binding_are_candidates(self):
         out = {
             "rom": "c" * 64,

@@ -240,7 +240,7 @@ def from_reports(reports, *, sources=None, limit=96):
     return out
 
 
-def enrich(book, mechanics=None, *, cache=None):
+def enrich(book, mechanics=None, *, cache=None, reports=None):
     """Attach a normalized mechanics section to a narrative book."""
     if not mechanics:
         return book
@@ -261,8 +261,111 @@ def enrich(book, mechanics=None, *, cache=None):
             "cacheLevelExperienceFormula": cache_level_formula,
             "cachePromotionRules": cache_growth["formula"].get("promotion", {}).get("status") == "derived",
         })
+        equipment = equipment_from_cache(cache)
+        if equipment["coverage"]["itemRows"] or equipment["coverage"]["skillRows"]:
+            mechanics["equipment"] = equipment
+        effect = skill_effect_from_reports(reports)
+        if effect:
+            mechanics.setdefault("skills", {})["effectFormula"] = effect
     book["staticMechanics"] = mechanics
     return book
+
+
+def _table_rows(cache, key):
+    if not isinstance(cache, dict):
+        return []
+    combat = cache.get("combat")
+    if isinstance(combat, dict) and isinstance(combat.get(key), list):
+        return combat[key]
+    value = cache.get(key)
+    return value if isinstance(value, list) else []
+
+
+def equipment_from_cache(cache, *, source="existing-static-cache"):
+    """Normalize ROM item/equipment and spell tables without inventing names."""
+    items = []
+    for row in _table_rows(cache, "items"):
+        if not isinstance(row, dict):
+            continue
+        items.append({
+            key: row[key]
+            for key in (
+                "id", "offset", "classes", "maxRange", "minRange", "price",
+                "kind", "spell", "effects", "reserved", "name", "nameOffset",
+                "jobs", "sale", "effect", "rank",
+            )
+            if key in row
+        } | {"status": "cache-candidate", "source": source})
+    skills = []
+    for row in _table_rows(cache, "skills"):
+        if not isinstance(row, dict):
+            continue
+        skills.append({
+            key: row[key]
+            for key in (
+                "id", "level", "key", "offset", "mp", "animation", "flags",
+                "maxRange", "minRange", "area", "power", "name", "nameOffset",
+            )
+            if key in row
+        } | {"status": "cache-candidate", "source": source})
+    handlers = []
+    for row in _table_rows(cache, "handlers"):
+        if not isinstance(row, dict):
+            continue
+        handlers.append({
+            key: row[key]
+            for key in ("id", "offset", "handler", "resistanceOffset", "shift", "criticalBound", "name", "nameOffset")
+            if key in row
+        } | {"status": "cache-candidate", "source": source})
+    return {
+        "format": "rea.rom-equipment-cache/1",
+        "basis": "exact-digest-static-cache",
+        "items": items,
+        "skills": skills,
+        "handlers": handlers,
+        "formula": {
+            "classAllowed": "(classes & (1 << job)) != 0",
+            "weaponSelection": "scan four equipment slots in order, ignore empty/unusable entries, use the first valid weapon",
+            "range": "selected item minRange/maxRange, or [1, 1] when no weapon is usable",
+            "statEffects": {
+                "operationPlus": {"6": "attack", "7": "defense", "8": "agility", "9": "move"},
+                "operationMinus": {"10": "attack", "11": "defense", "12": "agility", "13": "move"},
+                "prowess": {"2": "low nibble + value, capped at 7", "3": "middle two bits + value, capped at 3", "4": "high two bits + value, capped at 3", "14": "replace low nibble", "15": "replace middle two bits", "16": "replace high two bits"},
+                "limits": {"attack": 200, "defense": 200, "agility": 200, "move": 200},
+            },
+            "curse": "kind bit 0x40 marks a cursed item and is retained in the status calculation",
+            "enemy": "enemy stat recalculation stops after the first worn item",
+            "status": "derived",
+            "source": source,
+        },
+        "coverage": {"itemRows": len(items), "skillRows": len(skills), "handlerRows": len(handlers)},
+    }
+
+
+def skill_effect_from_reports(reports, *, source="existing-static-report"):
+    """Keep the lifted skill dispatch and per-entry effect descriptions."""
+    if not isinstance(reports, dict):
+        return None
+    for report in reports.values():
+        if not isinstance(report, dict):
+            continue
+        for row in report.get("rules", ()):
+            if isinstance(row, dict) and row.get("id") == "skill.effect.af9c":
+                params = row.get("parameters")
+                if not isinstance(params, dict):
+                    continue
+                return {
+                    "format": "rea.rom-skill-effect/1",
+                    "status": "derived",
+                    "basis": row.get("basis", "static-report"),
+                    "source": source,
+                    "dispatch": _compact(params.get("dispatch", {})),
+                    "power": _compact(params.get("power", {})),
+                    "hit": _compact(params.get("hit", {})),
+                    "entries": params.get("entries", {}),
+                    "scope": row.get("scope"),
+                }
+    return None
 
 
 def growth_from_cache(cache, *, source="existing-static-cache"):
