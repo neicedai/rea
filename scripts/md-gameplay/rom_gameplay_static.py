@@ -75,7 +75,9 @@ def _walk(value, path=()):
             yield from _walk(child, p)
     elif isinstance(value, list):
         for index, child in enumerate(value):
-            yield from _walk(child, (*path, str(index)))
+            p = (*path, str(index))
+            yield p, str(index), child
+            yield from _walk(child, p)
 
 
 def from_reports(reports, *, sources=None, limit=96):
@@ -91,29 +93,62 @@ def from_reports(reports, *, sources=None, limit=96):
     matched = Counter()
     formula_candidates = []
     unknowns = []
+    primary_rules = {name: [] for name in _CATEGORY_TOKENS}
     for source, report in reports.items():
         if not isinstance(report, (dict, list)):
             continue
         # First retain named rule objects as the primary handoff facts.  This
         # keeps formulas and AI policies together instead of reducing them to
-        # unrelated scalar leaves.
+        # unrelated scalar leaves.  The second pass fills the remainder with
+        # structural evidence, so large event tables cannot crowd out rules.
+        named_paths = set()
         for path, key, value in _walk(report):
-            if isinstance(value, dict) and (value.get("id") or value.get("title") or value.get("kind")):
+            if not (isinstance(value, dict) and (value.get("id") or value.get("title") or value.get("kind"))):
+                continue
+            label = " ".join(str(value.get(k, "")) for k in ("id", "title", "kind"))
+            category = _category(label, path, label) or _category(key, path, value)
+            if not category:
+                continue
+            named_paths.add((source, path))
+            matched[category] += 1
+            if len(categories[category]) < limit:
+                categories[category].append({
+                    "path": "/" + "/".join(path),
+                    "source": source,
+                    "basis": "static-report",
+                    "status": "derived",
+                    "id": value.get("id"),
+                    "title": value.get("title"),
+                    "kind": value.get("kind"),
+                    "value": _compact(value),
+                })
+        # The implementation specification has an explicit rules array.  It
+        # is the preferred source for formulas, growth rules and AI policies.
+        if isinstance(report, dict) and isinstance(report.get("rules"), list):
+            for index, value in enumerate(report["rules"]):
+                if not isinstance(value, dict):
+                    continue
                 label = " ".join(str(value.get(k, "")) for k in ("id", "title", "kind"))
-                category = _category(label, path, label) or _category(key, path, value)
-                if category:
-                    matched[category] += 1
-                if category and len(categories[category]) < limit:
+                category = _category(label, ("rules", str(index)), label)
+                if not category:
+                    continue
+                if len(categories[category]) < limit:
                     categories[category].append({
-                        "path": "/" + "/".join(path),
-                        "source": source,
-                        "basis": "static-report",
-                        "status": "derived",
-                        "id": value.get("id"),
-                        "title": value.get("title"),
-                        "kind": value.get("kind"),
-                        "value": _compact(value),
+                        "path": f"/rules/{index}", "source": source,
+                        "basis": "static-report", "status": "derived",
+                        "id": value.get("id"), "title": value.get("title"),
+                        "kind": value.get("kind"), "value": _compact(value),
                     })
+                if len(primary_rules[category]) < limit:
+                    primary_rules[category].append({
+                        "path": f"/rules/{index}", "source": source,
+                        "basis": "static-report", "status": "derived",
+                        "id": value.get("id"), "title": value.get("title"),
+                        "kind": value.get("kind"), "value": _compact(value),
+                    })
+        for path, key, value in _walk(report):
+            if any(source == s and (path == p or path[:len(p)] == p) for s, p in named_paths):
+                continue
             category = _category(key, path, value)
             # Prefer structured report nodes.  Scalar leaves such as generic
             # ``entry`` or ``expected`` are not useful mechanism identities.
@@ -145,6 +180,9 @@ def from_reports(reports, *, sources=None, limit=96):
                 if value:
                     unknowns.append({"source": source, "field": key, "value": _compact(value)})
 
+    for category, rows in primary_rules.items():
+        if rows:
+            categories[category] = rows
     out = {
         "format": FORMAT,
         "basis": "ROM-static-reports-and-exact-digest-cache",
