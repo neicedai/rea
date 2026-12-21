@@ -277,9 +277,10 @@ def enrich(out, world=None):
         record = by_offset.get(row.get("offset"))
         if not record:
             continue
+        record.setdefault("speakerCandidates", [])
         for voice in row.get("voices", ()):
             face = next((x for x in voice.get("portraits", ()) if str(x).startswith("face/")), None)
-            cache_dialogue_links.append({
+            link = {
                 "record": record.get("id"),
                 "offset": row.get("offset"),
                 "name": voice.get("label"),
@@ -289,7 +290,9 @@ def enrich(out, world=None):
                 "requires": voice.get("requires", []),
                 "basis": "exact-static-cache-offset",
                 "speakerStatus": "cache-candidate",
-            })
+            }
+            record["speakerCandidates"].append(link)
+            cache_dialogue_links.append(link)
 
     event_conditions = []
     route_by_entry = defaultdict(list)

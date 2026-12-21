@@ -27,6 +27,7 @@ _CATEGORY_TOKENS = {
     ),
 }
 _FORMULA_TOKENS = ("formula", "damage", "score", "rank", "growth", "level", "exp", "power")
+_GROWTH_IDS = {"story.recruit"}
 
 
 def _category(key, path, value=None):
@@ -94,6 +95,7 @@ def from_reports(reports, *, sources=None, limit=96):
     formula_candidates = []
     unknowns = []
     primary_rules = {name: [] for name in _CATEGORY_TOKENS}
+    growth_rules = []
     for source, report in reports.items():
         if not isinstance(report, (dict, list)):
             continue
@@ -132,6 +134,10 @@ def from_reports(reports, *, sources=None, limit=96):
                 category = _category(label, ("rules", str(index)), label)
                 if not category:
                     continue
+                if category == "growth" and value.get("id") in _GROWTH_IDS:
+                    category = None
+                if not category:
+                    continue
                 if len(categories[category]) < limit:
                     categories[category].append({
                         "path": f"/rules/{index}", "source": source,
@@ -145,6 +151,14 @@ def from_reports(reports, *, sources=None, limit=96):
                         "basis": "static-report", "status": "derived",
                         "id": value.get("id"), "title": value.get("title"),
                         "kind": value.get("kind"), "value": _compact(value),
+                    })
+                ident = str(value.get("id", "")).casefold()
+                if any(token in ident for token in ("growth", "level", "experience", "exp", "promotion", "class", "job")):
+                    growth_rules.append({
+                        "path": f"/rules/{index}", "source": source,
+                        "basis": "static-report", "status": "derived",
+                        "id": value.get("id"), "title": value.get("title"),
+                        "value": _compact(value),
                     })
         for path, key, value in _walk(report):
             if any(source == s and (path == p or path[:len(p)] == p) for s, p in named_paths):
@@ -183,12 +197,41 @@ def from_reports(reports, *, sources=None, limit=96):
     for category, rows in primary_rules.items():
         if rows:
             categories[category] = rows
+    # The static report names party membership and initialization separately
+    # from level/stat formulas.  Preserve those structured growth facts even
+    # when the rules list has no explicit experience instruction.
+    for source, report in reports.items():
+        if not isinstance(report, dict):
+            continue
+        for root in ("party", "progression", "initializer"):
+            value = report.get(root)
+            if not value:
+                continue
+            row = {
+                "path": f"/{root}", "source": source,
+                "basis": "static-report", "status": "derived",
+                "kind": root, "value": _compact(value),
+            }
+            if len(categories["growth"]) < limit:
+                categories["growth"].append(row)
+            growth_rules.append(row)
     out = {
         "format": FORMAT,
         "basis": "ROM-static-reports-and-exact-digest-cache",
         "sources": list(sources),
         "battle": {"count": len(categories["battle"]), "matched": matched["battle"], "candidates": categories["battle"]},
-        "growth": {"count": len(categories["growth"]), "matched": matched["growth"], "candidates": categories["growth"]},
+        "growth": {
+            "count": len(categories["growth"]),
+            "matched": matched["growth"],
+            "candidates": categories["growth"],
+            "ruleCandidates": growth_rules,
+            "coverage": {
+                "partyMembership": any(r.get("kind") == "party" for r in growth_rules),
+                "progressionSelectors": any(r.get("kind") == "progression" for r in growth_rules),
+                "initializer": any(r.get("kind") == "initializer" for r in growth_rules),
+                "levelExperienceFormula": bool(any(r.get("id") for r in growth_rules if r.get("path", "").startswith("/rules/"))),
+            },
+        },
         "ai": {"count": len(categories["ai"]), "matched": matched["ai"], "candidates": categories["ai"]},
         "formulaCandidates": formula_candidates,
         "unknowns": unknowns,

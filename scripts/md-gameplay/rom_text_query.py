@@ -116,6 +116,8 @@ def verify(book):
             for category in ("battle", "growth", "ai"):
                 row = static.get(category, {})
                 require(row.get("count", 0) == len(row.get("candidates", [])), f"静态机制统计不一致 {category}")
+            growth = static.get("growth", {})
+            require(isinstance(growth.get("ruleCandidates", []), list), "成长规则索引无效")
     glyphs = {(g["first"], g["code"]): g for g in book["glyphs"]}
     require(len(glyphs) == len(book["glyphs"]), "同一字库重复字码")
     for key, g in glyphs.items():
@@ -224,6 +226,9 @@ def verify(book):
     for r in rows.values():
         for part in r.get("utterances", ()):
             require(not part.get("actor") or part["actor"] in actors, "发言段关联缺失")
+        for candidate in r.get("speakerCandidates", ()):
+            require(candidate.get("record") == r["id"], "缓存说话人记录关联缺失")
+            require(candidate.get("speakerStatus") == "cache-candidate", "缓存说话人状态丢失")
         use = book["index"]["byText"][r["id"]]
         require(
             all(x in triggers for x in use.get("routes", ()))

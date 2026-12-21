@@ -71,6 +71,7 @@ class RomTextSemanticsTests(unittest.TestCase):
         self.assertEqual(mechanics["battle"]["count"], len(mechanics["battle"]["candidates"]))
         self.assertTrue(mechanics["battle"]["candidates"][0]["path"].startswith("/"))
         self.assertEqual(mechanics["unknowns"][0]["source"], "rules.json")
+        self.assertIn("ruleCandidates", mechanics["growth"])
 
     def test_cache_portrait_catalog_and_member_binding_are_candidates(self):
         out = {
@@ -92,4 +93,18 @@ class RomTextSemanticsTests(unittest.TestCase):
         self.assertEqual(evidence["portraitCatalog"][0]["status"], "cache-candidate")
         self.assertEqual(evidence["portraitBindings"][0]["actor"], "member/0")
         semantics.enrich(out, {"semanticEvidence": evidence})
+        self.assertEqual(out["semantic"]["speakerResolution"]["cacheDialogueCount"], 1)
+
+    def test_cache_speaker_candidates_are_written_to_matching_records(self):
+        out = {
+            "rom": "d" * 64,
+            "actors": [],
+            "glyphs": [],
+            "records": [{"id": "t000064", "start": 100, "payload": 101, "tokens": []}],
+        }
+        semantics.enrich(out, {"semanticEvidence": {
+            "dialogueRecords": [{"offset": 100, "voices": [{"label": "甲", "portraits": ["face/2"], "requires": [{"flag": 7}]}]}],
+            "portraitCatalog": [], "portraitBindings": [], "portraits": {}, "glyphs": {},
+        }})
+        self.assertEqual(out["records"][0]["speakerCandidates"][0]["name"], "甲")
         self.assertEqual(out["semantic"]["speakerResolution"]["cacheDialogueCount"], 1)

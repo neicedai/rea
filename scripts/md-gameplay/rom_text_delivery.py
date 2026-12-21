@@ -98,6 +98,14 @@ def transcript(book):
                 + u["text"]
                 for u in r["utterances"]
             )
+        elif r.get("speakerCandidates"):
+            candidates = r["speakerCandidates"]
+            labels = []
+            for candidate in candidates:
+                label = candidate.get("name") or candidate.get("actor") or "未知说话人"
+                face = candidate.get("portrait")
+                labels.append(label + (f" / {face}" if face else ""))
+            body = "【" + "；".join(dict.fromkeys(labels)) + "】\n" + body
         yield "\n".join(
             "    " + line
             for line in (body.strip() or "〔没有可见文字，见 tokens〕").splitlines()
@@ -169,7 +177,9 @@ def handbook(book, checks, extra):
         yield f"- 文本用途分类为 {usage.get('linked', 0):,} 条已关联、{usage.get('empty-sentinel', 0):,} 条空哨兵、{usage.get('control-only-unlinked', 0):,} 条控制型未关联、{usage.get('unlinked-text-candidate', 0):,} 条未关联文本候选。动态代入 {dyn.get('count', 0):,} 处，字形证据保留 {sum(v for k, v in glyphs.items() if k in ('disputed', 'parallel-candidate', 'punctuation-candidate', 'check-reading', 'repertoire-candidate')):,} 条待复核。"
         if book.get("staticMechanics"):
             mech = book["staticMechanics"]
-            yield f"- `staticMechanics` 保留静态战斗、成长和 AI 证据，当前可交接候选数为战斗 {mech['battle']['count']:,}、成长 {mech['growth']['count']:,}、AI {mech['ai']['count']:,}，报告中匹配到的总项分别为 {mech['battle'].get('matched', mech['battle']['count']):,}、{mech['growth'].get('matched', mech['growth']['count']):,}、{mech['ai'].get('matched', mech['ai']['count']):,}。每项均带原始报告路径和 basis，未确认字段留在 unknowns。"
+            growth = mech.get('growth', {})
+            coverage = growth.get('coverage', {})
+            yield f"- `staticMechanics` 保留静态战斗、成长和 AI 证据，当前可交接候选数为战斗 {mech['battle']['count']:,}、成长 {growth.get('count', 0):,}、AI {mech['ai']['count']:,}。成长规则另外列出 party、progression、initializer 和等级/经验公式覆盖标志，当前为 {coverage}。每项均带原始报告路径和 basis，未确认字段留在 unknowns。"
     if WORLD in extra:
         yield "- ROM剧情证据.json 保存本次从镜像得到的脚本、程序与事件依据。玩法实现规格.json 使用同一镜像摘要，配套玩法验收用例.json。实现时分开处理已推导规则、候选和设计默认值。"
     cases = checks["ramCases"]
