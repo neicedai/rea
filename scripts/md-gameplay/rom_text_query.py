@@ -155,6 +155,8 @@ def verify(book):
                     require(turn_order.get("status") in {"partial", "derived", "unknown"}, "行动顺序状态无效")
                     for field in ("globalActorOrder", "roundTransition", "withinActor", "forcedActionPriority", "settlementOrder"):
                         require(isinstance(turn_order.get(field), dict), f"行动顺序字段缺失: {field}")
+                    if turn_order.get("initiative") is not None:
+                        require(turn_order["initiative"].get("status") in {"derived", "unknown"}, "initiative 状态无效")
                     require(isinstance(turn_order.get("coverage"), dict), "行动顺序覆盖统计无效")
     glyphs = {(g["first"], g["code"]): g for g in book["glyphs"]}
     require(len(glyphs) == len(book["glyphs"]), "同一字库重复字码")

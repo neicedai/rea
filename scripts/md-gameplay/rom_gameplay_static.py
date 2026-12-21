@@ -273,7 +273,7 @@ def enrich(book, mechanics=None, *, cache=None, reports=None):
     combat = combat_formula_from_reports(reports)
     if combat:
         mechanics["combatFormulas"] = combat
-    ai_combat = ai_combat_from_reports(reports)
+    ai_combat = ai_combat_from_reports(reports, cache=cache)
     if ai_combat:
         mechanics["aiCombat"] = ai_combat
     book["staticMechanics"] = mechanics
@@ -326,7 +326,7 @@ def equipment_from_cache(cache, *, source="existing-static-cache"):
             for key in ("id", "offset", "handler", "resistanceOffset", "shift", "criticalBound", "name", "nameOffset")
             if key in row
         } | {"status": "cache-candidate", "source": source})
-    return {
+    result = {
         "format": "rea.rom-equipment-cache/1",
         "basis": "exact-digest-static-cache",
         "items": items,
@@ -349,6 +349,7 @@ def equipment_from_cache(cache, *, source="existing-static-cache"):
         },
         "coverage": {"itemRows": len(items), "skillRows": len(skills), "handlerRows": len(handlers)},
     }
+    return result
 
 
 def skill_effect_from_reports(reports, *, source="existing-static-report"):
@@ -546,7 +547,7 @@ def combat_formula_from_reports(reports, *, source="existing-static-report"):
     }
 
 
-def turn_order_from_reports(reports, *, source="existing-static-report"):
+def turn_order_from_reports(reports, *, cache=None, source="existing-static-report"):
     """Preserve static evidence about the battle loop without inventing initiative.
 
     The supplied reports expose an actor's behaviour/candidate pipeline and the
@@ -610,26 +611,83 @@ def turn_order_from_reports(reports, *, source="existing-static-report"):
             "source": "campaign.schedule",
         }
 
-    return {
+    # The ROM mechanics index records the round-builder entry and its two
+    # per-unit loops.  The companion static cache already reduced those loops
+    # to the integer formula below.  Keep the provenance explicit because the
+    # compact report does not contain every 68000 instruction in the loop.
+    round_program = None
+    round_source = None
+    cached_order = cache.get("turnOrder") if isinstance(cache, dict) else None
+    if not isinstance(cached_order, dict):
+        cached_order = None
+    for report in reports.values():
+        if not isinstance(report, dict):
+            continue
+        layouts = report.get("romMechanics", {}).get("layouts", [])
+        if not isinstance(layouts, list):
+            continue
+        for layout in layouts:
+            decisions = layout.get("decisions", []) if isinstance(layout, dict) else []
+            for decision in decisions:
+                program = decision.get("actionProgram") if isinstance(decision, dict) else None
+                candidate = program.get("round") if isinstance(program, dict) else None
+                if isinstance(candidate, dict) and candidate.get("entry") is not None:
+                    round_program = candidate
+                    round_source = "romMechanics.layouts[].decisions[].actionProgram.round"
+                    break
+            if round_program:
+                break
+        if round_program:
+            break
+
+    cached_initiative = cached_order.get("initiative") if cached_order else None
+    if not isinstance(cached_initiative, dict):
+        cached_initiative = None
+    initiative = {
+        "status": "derived" if round_program and cached_initiative else "unknown",
+        "formula": None,
+        "evidence": [],
+        "unresolved": [] if round_program and cached_initiative else ["initiative arithmetic cache is absent from the supplied reports/cache"],
+    }
+    if round_program and cached_initiative:
+        initiative.update({
+            "formula": cached_initiative.get("formula"),
+            "table": cached_initiative.get("table", {}),
+            "actorEligibility": cached_initiative.get("actorEligibility", {}),
+        })
+        initiative["evidence"].append({
+            "source": round_source,
+            "entry": round_program.get("entry"),
+            "unitLoop": round_program.get("unit"),
+            "loops": round_program.get("loops"),
+            "drawSites": round_program.get("draws"),
+            "basis": cached_order.get("basis", "ROM-static round-builder index plus exact-digest arithmetic cache"),
+            "cacheSource": cached_order.get("source"),
+        })
+    else:
+        if not round_program:
+            initiative["unresolved"].append("round-builder entry is absent from supplied reports")
+
+    result = {
         "format": "rea.rom-turn-order/1",
         "status": "partial",
         "basis": "named static ROM rules",
         "source": source,
         "globalActorOrder": {
-            "status": "unknown",
-            "formula": None,
+            "status": initiative["status"],
+            "formula": initiative.get("formula"),
             "evidence": [e for e in (
                 evidence("ai.plan.df02"), evidence("ai.action.e654"),
                 evidence("combat.strike.df02"),
-            ) if e],
+            ) if e] + initiative["evidence"],
             "storageWindows": "party/enemy ID windows identify roster slots only and do not establish initiative",
-            "unresolved": ["actor sort key or initiative field", "tie-break order", "whether dead/absent actors are skipped before dispatch"],
+            "unresolved": [] if initiative["status"] == "derived" else ["actor sort key or initiative field", "tie-break order", "whether dead/absent actors are skipped before dispatch"],
         },
         "roundTransition": {
-            "status": "unknown",
-            "formula": None,
-            "evidence": [e for e in (behavior, plan, outcome) if e],
-            "unresolved": ["end-of-round detector", "actor cursor reset", "round counter or phase transition"],
+            "status": "derived" if round_program else "unknown",
+            "formula": "when the initiative queue is empty, increment round, regenerate eligible actor weights, sort the 64-slot table, then dispatch until the queue is empty" if round_program else None,
+            "evidence": [e for e in (behavior, plan, outcome) if e] + initiative["evidence"],
+            "unresolved": ["scripted cutscene insertion between a queue drain and the next queue build", "whether a dynamic runtime can mutate eligibility during queue dispatch"],
         },
         "withinActor": {
             "status": "derived",
@@ -641,17 +699,21 @@ def turn_order_from_reports(reports, *, source="existing-static-report"):
         "forcedActionPriority": {
             "status": "partial",
             "confirmed": [
+                "the round queue is materialized before activation, reinforcement and story callbacks",
+                "those round-boundary callbacks run before the first queued actor is dispatched",
+                "a queued dead or sleeping slot is consumed and skipped rather than promoted ahead of the queue",
                 "behavior handler code 14 emits movement command 3",
                 "group selector value 40 enters the special group branch",
                 "special group/target tie handling is applied inside target ranking",
             ],
             "notConfirmedAsGlobalPriority": [
                 "forced action preemption over another actor",
-                "scripted special action insertion point",
+                "whether a newly reinforced slot joins the already-materialized queue",
                 "round-level priority of command 3 or special groups",
             ],
             "evidence": [e for e in (behavior, action, plan) if e],
         },
+        "initiative": initiative,
         "campaignSchedule": schedule_contract,
         "settlementOrder": {
             "status": "derived" if outcome else "unknown",
@@ -662,15 +724,24 @@ def turn_order_from_reports(reports, *, source="existing-static-report"):
         "coverage": {
             "withinActor": all(item is not None for item in (behavior, board, action, plan)),
             "campaignSchedule": schedule_contract is not None,
-            "globalActorOrder": False,
-            "roundTransition": False,
+            "globalActorOrder": initiative["status"] == "derived",
+            "roundTransition": round_program is not None,
             "forcedActionPriority": behavior is not None and action is not None,
             "settlementOrder": outcome is not None,
         },
     }
+    cached_forced = cached_order.get("forcedActionPriority") if cached_order else None
+    if isinstance(cached_forced, dict):
+        forced = result["forcedActionPriority"]
+        forced["phaseOrder"] = cached_forced.get("phaseOrder", [])
+        forced["evidence"] = forced.get("evidence", []) + [{
+            "source": cached_order.get("source"),
+            "basis": cached_order.get("basis"),
+            "phaseOrder": cached_forced.get("phaseOrder"),
+        }]
+    return result
 
-
-def ai_combat_from_reports(reports, *, source="existing-static-report"):
+def ai_combat_from_reports(reports, *, cache=None, source="existing-static-report"):
     """Normalize the enemy decision pipeline and battle outcome checks.
 
     This is deliberately a report-to-contract adapter.  It does not infer a
@@ -743,7 +814,7 @@ def ai_combat_from_reports(reports, *, source="existing-static-report"):
                 "when": row.get("when"), "then": row.get("then"),
             })
     settlements.sort(key=lambda row: (row.get("index") is None, row.get("index", 0)))
-    turn_order = turn_order_from_reports(reports, source=source)
+    turn_order = turn_order_from_reports(reports, cache=cache, source=source)
     return {
         "format": "rea.rom-ai-combat/1",
         "status": "derived",

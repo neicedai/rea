@@ -150,6 +150,31 @@ class RomTextSemanticsTests(unittest.TestCase):
         self.assertEqual(result["turnOrder"]["roundTransition"]["status"], "unknown")
         self.assertEqual(result["turnOrder"]["forcedActionPriority"]["status"], "partial")
 
+    def test_turn_order_extracts_round_builder_and_initiative_formula(self):
+        result = static.ai_combat_from_reports({"spec": {
+            "romMechanics": {"layouts": [{"decisions": [{
+                "actionProgram": {"round": {
+                    "entry": 0x2544E, "unit": 0x254AE,
+                    "loops": [[0x25466, 0x2546E], [0x2547A, 0x25482]],
+                    "draws": [0x254E0, 0x254E6],
+                }}
+            }]}]},
+            "rules": [{"id": "ai.behavior.df4e"}, {"id": "ai.board.c820"},
+                      {"id": "ai.action.e654"}, {"id": "ai.plan.df02"},
+                      {"id": "combat.0"}],
+        }}, cache={"turnOrder": {"basis": "test-cache", "source": "test", "initiative": {
+            "formula": {"partyWeight": "test", "enemyWeight": "test"},
+            "table": {"capacity": 64, "tieBreak": "stable"},
+            "actorEligibility": {"requires": ["HP != 0"]},
+        }}})
+        turn = result["turnOrder"]
+        self.assertEqual(turn["initiative"]["status"], "derived")
+        self.assertEqual(turn["globalActorOrder"]["status"], "derived")
+        self.assertEqual(turn["roundTransition"]["status"], "derived")
+        self.assertEqual(turn["initiative"]["table"]["capacity"], 64)
+        self.assertIn("partyWeight", turn["initiative"]["formula"])
+        self.assertIn("stable", turn["initiative"]["table"]["tieBreak"])
+
     def test_cache_portrait_catalog_and_member_binding_are_candidates(self):
         out = {
             "rom": "c" * 64,
