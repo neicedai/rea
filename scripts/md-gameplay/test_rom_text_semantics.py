@@ -73,6 +73,22 @@ class RomTextSemanticsTests(unittest.TestCase):
         self.assertEqual(mechanics["unknowns"][0]["source"], "rules.json")
         self.assertIn("ruleCandidates", mechanics["growth"])
 
+    def test_growth_cache_preserves_triplets_and_promotion_rows(self):
+        result = static.growth_from_cache({"combat": {
+            "allies": [{"id": 0, "name": "甲", "job": 1, "level": 1, "growth": [{
+                "job": 1, "offset": 200, "stats": {"hp": [1, 2, 40]},
+                "spells": [{"level": 4, "id": 2}],
+            }]}],
+            "promotions": [{"job": 1, "standard": 13}],
+            "jobs": [{"id": 1, "name": "骑士"}],
+        }})
+        self.assertEqual(result["format"], "rea.rom-growth-cache/1")
+        self.assertEqual(result["allies"][0]["growth"][0]["stats"]["hp"]["values"], [1, 2, 40])
+        self.assertEqual(result["allies"][0]["growth"][0]["stats"]["hp"]["fields"], ["curve", "base", "goal"])
+        self.assertEqual(result["promotions"][0]["standard"], 13)
+        self.assertEqual(result["formula"]["level"]["limits"]["unpromotedJob"]["max"], 40)
+        self.assertEqual(result["formula"]["experience"]["pool"]["damageOrDefeatCap"], 49)
+
     def test_cache_portrait_catalog_and_member_binding_are_candidates(self):
         out = {
             "rom": "c" * 64,

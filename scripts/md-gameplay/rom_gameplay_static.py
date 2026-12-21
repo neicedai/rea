@@ -240,11 +240,140 @@ def from_reports(reports, *, sources=None, limit=96):
     return out
 
 
-def enrich(book, mechanics=None):
+def enrich(book, mechanics=None, *, cache=None):
     """Attach a normalized mechanics section to a narrative book."""
     if not mechanics:
         return book
     if mechanics.get("format") != FORMAT:
         raise ValueError("静态机制证据格式不匹配")
+    if cache:
+        cache_growth = growth_from_cache(cache)
+        growth = mechanics.setdefault("growth", {})
+        growth["cacheGrowth"] = cache_growth
+        coverage = growth.setdefault("coverage", {})
+        cache_level_formula = all(
+                cache_growth["formula"].get(key, {}).get("status") == "derived"
+                for key in ("level", "experience")
+            )
+        coverage.update({
+            "levelExperienceFormula": cache_level_formula,
+            "cacheStatGrowthFormula": cache_growth["formula"].get("statGrowth", {}).get("status") == "derived",
+            "cacheLevelExperienceFormula": cache_level_formula,
+            "cachePromotionRules": cache_growth["formula"].get("promotion", {}).get("status") == "derived",
+        })
     book["staticMechanics"] = mechanics
     return book
+
+
+def growth_from_cache(cache, *, source="existing-static-cache"):
+    """Normalize the cache's ROM-aligned ally/job growth tables.
+
+    The cache already contains byte offsets for every stat triplet and spell
+    threshold.  In this ROM the triplets are ``(curve, base, goal)``.  Do not
+    silently reinterpret them as an arithmetic progression or a cap.
+    """
+    combat = cache.get("combat", {}) if isinstance(cache, dict) else {}
+    allies = []
+    for unit in combat.get("allies", ()):
+        rows = []
+        for growth in unit.get("growth", ()):
+            stats = {}
+            for name, values in (growth.get("stats") or {}).items():
+                if isinstance(values, list) and len(values) == 3:
+                    stats[name] = {
+                        "values": values,
+                        "fields": ["curve", "base", "goal"],
+                        "interpretation": "curve selects a ROM growth row; base and goal bound the stat target",
+                        "basis": "cache-static-table",
+                    }
+            rows.append({
+                "job": growth.get("job"),
+                "offset": growth.get("offset"),
+                "stats": stats,
+                "spells": growth.get("spells", []),
+                "sharesFirstSpells": growth.get("sharesFirstSpells"),
+                "status": "cache-candidate",
+            })
+        allies.append({
+            "id": unit.get("id"), "name": unit.get("name"),
+            "initialJob": unit.get("job"), "initialLevel": unit.get("level"),
+            "growth": rows, "source": source,
+        })
+    promotions = []
+    for row in combat.get("promotions", ()):
+        promotions.append({**row, "status": "cache-candidate", "source": source})
+    curves = []
+    for row in combat.get("curves", cache.get("curves", ()) if isinstance(cache, dict) else ()):
+        if not isinstance(row, dict):
+            continue
+        curves.append({
+            key: row[key]
+            for key in ("id", "level", "target", "increment", "offset")
+            if key in row
+        } | {"status": "cache-candidate", "source": source})
+    return {
+        "format": "rea.rom-growth-cache/1",
+        "basis": "exact-digest-static-cache",
+        "allies": allies,
+        "promotions": promotions,
+        "jobs": combat.get("jobs", []),
+        "curves": curves,
+        "formula": {
+            "statTriplet": {
+                "fields": ["curve", "base", "goal"],
+                "status": "observed",
+                "basis": "ROM-aligned roster table",
+            },
+            "statGrowth": {
+                "status": "derived",
+                "basis": "existing static ROM report",
+                "inputs": ["curve", "base", "goal", "current", "level", "rng1", "rng2"],
+                "curveLookup": "curves[curve][level - 1] for level < 30",
+                "lateLevel": {"when": "level >= 30", "target": 256, "increment": 384},
+                "steps": [
+                    "curve == 0 -> delta = 0",
+                    "step = u16(increment * (goal - base))",
+                    "gain = u16(step + rng1 - rng2 + 128) >> 8",
+                    "expected = base + (u16(target * (goal - base) + 128) >> 8)",
+                    "delta = gain + int(current + gain < expected)",
+                    "newValue = min(attributeLimit, current + delta)",
+                ],
+                "random": {"draws": 2, "range": "[0, 128)", "generator": "u16(seed * 13 + 7)"},
+                "attributeLimits": {"hp": 200, "mp": 200, "attack": 200, "defense": 200, "agility": 100},
+            },
+            "level": {
+                "status": "derived",
+                "basis": "existing static ROM report",
+                "fieldOffsets": {"job": 10, "level": 11, "experience": 48},
+                "limits": {"unpromotedJob": {"when": "job < 12", "max": 40}, "promotedJob": {"when": "job >= 12", "max": 99}},
+                "postLimit": "no further stat or skill growth",
+            },
+            "experience": {
+                "status": "derived",
+                "basis": "existing static ROM report",
+                "effectiveLevel": "level + (20 if job >= 12 else 0)",
+                "delta": "s8(effectiveLevel - enemyLevel)",
+                "defeatBase": {"delta <= 2": 50, "3": 40, "4": 30, "5": 20, "6": 10, "otherwise": 0},
+                "damage": "base * damage // maxHp",
+                "healing": "max(10, 25 * amount // maxHp)",
+                "pool": {"damageOrDefeatCap": 49, "healingCap": 25, "operation": "min(cap, pool + bonus)"},
+                "grant": "max(1, exp + int(first == 0) - int(second == 0))",
+                "levelBoundary": "total = min(200, currentExp + (grant & 32767)); carry = total - 100 if total >= 100 else total",
+            },
+            "promotion": {
+                "status": "derived",
+                "basis": "ROM-aligned promotion table and static report",
+                "minimumLevel": 20,
+                "selection": "alternate class when required item is equipped or owned; otherwise standard class",
+                "itemRequirement": "promotion row item field",
+            },
+            "source": source,
+            "note": "These arithmetic steps are carried from the existing static ROM report. The cache alone carries the tables and offsets, so consumers should retain this provenance and not treat it as runtime trace evidence.",
+        },
+        "coverage": {
+            "allyRows": len(allies),
+            "promotionRows": len(promotions),
+            "jobRows": len(combat.get("jobs", [])),
+            "curveRows": len(curves),
+        },
+    }

@@ -118,6 +118,14 @@ def verify(book):
                 require(row.get("count", 0) == len(row.get("candidates", [])), f"静态机制统计不一致 {category}")
             growth = static.get("growth", {})
             require(isinstance(growth.get("ruleCandidates", []), list), "成长规则索引无效")
+            if growth.get("cacheGrowth") is not None:
+                cache_growth = growth["cacheGrowth"]
+                require(cache_growth.get("format") == "rea.rom-growth-cache/1", "缓存成长格式不匹配")
+                formula = cache_growth.get("formula", {})
+                require(formula.get("statTriplet", {}).get("fields") == ["curve", "base", "goal"], "成长三元组语义无效")
+                require(formula.get("statGrowth", {}).get("status") == "derived", "属性成长公式缺失")
+                require(formula.get("level", {}).get("status") == "derived", "等级规则缺失")
+                require(formula.get("experience", {}).get("status") == "derived", "经验规则缺失")
     glyphs = {(g["first"], g["code"]): g for g in book["glyphs"]}
     require(len(glyphs) == len(book["glyphs"]), "同一字库重复字码")
     for key, g in glyphs.items():
