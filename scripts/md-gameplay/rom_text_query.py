@@ -159,6 +159,10 @@ def verify(book):
                         if turn_order.get(field) is not None:
                             require(isinstance(turn_order[field], dict), f"行动顺序字段无效: {field}")
                             require(turn_order[field].get("status") in {"derived", "unknown"}, f"{field} 状态无效")
+                    native_scan = turn_order.get("nativeScriptScan")
+                    if native_scan is not None:
+                        require(isinstance(native_scan, dict), "原生脚本扫描字段无效")
+                        require(native_scan.get("status") in {"derived", "unknown"}, "原生脚本扫描状态无效")
                     if turn_order.get("initiative") is not None:
                         require(turn_order["initiative"].get("status") in {"derived", "unknown"}, "initiative 状态无效")
                     require(isinstance(turn_order.get("coverage"), dict), "行动顺序覆盖统计无效")

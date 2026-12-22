@@ -176,6 +176,19 @@ class RomTextSemanticsTests(unittest.TestCase):
         self.assertIn("stable", turn["initiative"]["table"]["tieBreak"])
         self.assertFalse(turn["queuePreemption"]["preemptsCurrentQueue"])
         self.assertFalse(turn["reinforcementCurrentRound"]["joinsCurrentQueue"])
+        self.assertEqual(turn["nativeScriptScan"]["status"], "unknown")
+
+    def test_turn_order_scans_exported_native_sections_without_promoting_omissions(self):
+        report = {
+            "scripts": {"scope": "local", "complete": False, "programs": {"instructions": 12, "entries": [{"kind": "call"}]}},
+            "campaign": {"scope": "conditional", "complete": False, "programs": {"instructions": 4}},
+            "romMechanics": {"layouts": [{"decisions": [{"actionProgram": {"round": {"entry": 1}}}]}]},
+            "rules": [{"id": "ai.behavior.df4e"}, {"id": "ai.action.e654"}, {"id": "ai.plan.df02"}, {"id": "combat.0"}],
+        }
+        turn = static.ai_combat_from_reports({"spec": report}, cache={"turnOrder": {"initiative": {"formula": {}, "table": {}}}})["turnOrder"]
+        self.assertEqual(turn["nativeScriptScan"]["status"], "derived")
+        self.assertFalse(turn["nativeScriptScan"]["directQueueMutationFound"])
+        self.assertEqual(len(turn["nativeScriptScan"]["scannedSections"]), 2)
 
     def test_cache_portrait_catalog_and_member_binding_are_candidates(self):
         out = {

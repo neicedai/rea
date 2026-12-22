@@ -668,6 +668,63 @@ def turn_order_from_reports(reports, *, cache=None, source="existing-static-repo
         if not round_program:
             initiative["unresolved"].append("round-builder entry is absent from supplied reports")
 
+    # Scan the complete native/script sections that are present in the static
+    # reports.  A missing queue mutation is useful evidence only when the
+    # report exposes those sections and tells us whether the index is complete.
+    # Do not treat a lexical absence as proof that omitted ROM code cannot do
+    # the write.
+    native_scan = {
+        "status": "unknown",
+        "scope": "unindexed-native-script-scan",
+        "scannedSections": [],
+        "queueMutationSites": [],
+        "reinforcementQueueSites": [],
+        "directQueueMutationFound": None,
+        "unresolved": ["native/script code outside the exported report sections"],
+    }
+    scan_ready = False
+    for name, report in reports.items():
+        if not isinstance(report, dict):
+            continue
+        for section in ("scripts", "campaign"):
+            value = report.get(section)
+            if not isinstance(value, dict):
+                continue
+            scan_ready = True
+            native_scan["scannedSections"].append({
+                "report": name,
+                "section": section,
+                "scope": value.get("scope"),
+                "complete": value.get("complete"),
+                "instructions": value.get("instructions") or value.get("programs", {}).get("instructions"),
+            })
+            # The exported script model has no queue/initiative/reinforcement
+            # semantic operation.  Preserve any future explicit hit instead
+            # of silently losing it.
+            def scan_labels(node, path=()):
+                if isinstance(node, dict):
+                    labels = " ".join(str(k) for k in node)
+                    values = " ".join(str(v) for k, v in node.items() if isinstance(v, str))
+                    text = f"{labels} {values}".casefold()
+                    if any(token in text for token in ("initiative queue", "turn queue", "action queue", "queue write", "queue replace", "queue insert")):
+                        native_scan["queueMutationSites"].append({"report": name, "section": section, "path": "/" + "/".join(path)})
+                    if "reinforce" in text and "queue" in text:
+                        native_scan["reinforcementQueueSites"].append({"report": name, "section": section, "path": "/" + "/".join(path)})
+                    for key, child in node.items():
+                        scan_labels(child, (*path, str(key)))
+                elif isinstance(node, list):
+                    for index, child in enumerate(node):
+                        scan_labels(child, (*path, str(index)))
+            scan_labels(value, (section,))
+    if scan_ready:
+        native_scan["status"] = "derived"
+        native_scan["directQueueMutationFound"] = bool(native_scan["queueMutationSites"])
+        native_scan["unresolved"] = [
+            "native/script paths omitted from the exported sections remain unindexed",
+        ]
+        if not native_scan["queueMutationSites"]:
+            native_scan["conclusion"] = "no direct action-queue write, replace, or insert was found in the indexed native/script sections"
+
     result = {
         "format": "rea.rom-turn-order/1",
         "status": "partial",
@@ -730,6 +787,7 @@ def turn_order_from_reports(reports, *, cache=None, source="existing-static-repo
             "evidence": [],
             "unresolved": ["an unindexed native script could explicitly enqueue a reinforcement"],
         },
+        "nativeScriptScan": native_scan,
         "initiative": initiative,
         "campaignSchedule": schedule_contract,
         "settlementOrder": {
@@ -746,6 +804,7 @@ def turn_order_from_reports(reports, *, cache=None, source="existing-static-repo
             "forcedActionPriority": behavior is not None and action is not None,
             "queuePreemption": round_program is not None,
             "reinforcementCurrentRound": round_program is not None,
+            "nativeScriptScan": native_scan["status"] == "derived",
             "settlementOrder": outcome is not None,
         },
     }
@@ -771,6 +830,15 @@ def turn_order_from_reports(reports, *, cache=None, source="existing-static-repo
             queue_evidence["observedOperations"] = cached_forced.get("observedOperations")
         result["queuePreemption"]["evidence"].append(queue_evidence)
         result["reinforcementCurrentRound"]["evidence"].append(queue_evidence)
+        cached_reinforcement = cached_forced.get("reinforcementCurrentRound")
+        next_round = cached_reinforcement.get("nextRoundRequeue") if isinstance(cached_reinforcement, dict) else None
+        if isinstance(next_round, dict):
+            result["reinforcementCurrentRound"]["nextRoundRequeue"] = next_round
+            result["reinforcementCurrentRound"]["evidence"].append({
+                "source": cached_order.get("source"),
+                "basis": cached_order.get("basis"),
+                "nextRoundRequeue": next_round,
+            })
     return result
 
 def ai_combat_from_reports(reports, *, cache=None, source="existing-static-report"):

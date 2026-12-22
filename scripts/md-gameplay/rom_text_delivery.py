@@ -206,6 +206,12 @@ def handbook(book, checks, extra):
             reinforcement = turn_order.get('reinforcementCurrentRound', {})
             if preemption.get('status') == 'derived' or reinforcement.get('status') == 'derived':
                 yield f"- 特殊行动边界已静态拆开：索引到的普通派发路径不会抢占当前队列头部（抢占={'是' if preemption.get('preemptsCurrentQueue') else '否'}），本回合新增援单位在队列物化后写入，因此不会加入当前回合队列（加入当前回合={'是' if reinforcement.get('joinsCurrentQueue') else '否'}）。未索引的原生脚本若直接改写队列仍保留为待确认边界。"
+            native_scan = turn_order.get('nativeScriptScan', {})
+            if native_scan.get('status') == 'derived':
+                yield f"- 未索引原生/剧情脚本扫描覆盖 {len(native_scan.get('scannedSections', []))} 个已导出的脚本区段，直接行动队列写入命中={len(native_scan.get('queueMutationSites', []))}。当前区段内{'未发现' if not native_scan.get('directQueueMutationFound') else '发现'}直接改写行动队列的操作，但区段外原生路径仍保留未知。"
+            next_round = reinforcement.get('nextRoundRequeue', {})
+            if next_round.get('status') == 'derived':
+                yield "- 增援的下一回合入队路径已确认：当前队列耗尽后才重新进入回合构建，重新扫描可用单位并生成/排序 64 槽行动表，因此上一回合写入的增援会在下一回合纳入排序。"
             if schedule:
                 yield f"- 战役选择表静态扫描已还原为 {schedule.get('count', 0)} 行、步长 {schedule.get('stride', '?')} 的顺序表，但它只决定可进入的战役，不被当作战斗单位 initiative。全局排序仍为 {global_order.get('status', 'unknown')}，回合切换仍为 {round_transition.get('status', 'unknown')}。"
     if WORLD in extra:
