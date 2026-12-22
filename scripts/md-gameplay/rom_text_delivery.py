@@ -202,6 +202,10 @@ def handbook(book, checks, extra):
             yield f"- 全局行动顺序交接层使用 {turn_order.get('format', '未生成')}，单个单位内部已确认行为序列、物品→技能→普攻命令优先级和候选评分顺序。全局单位排序={'已确认' if tcov.get('globalActorOrder') else '未确认'}，回合切换={'已确认' if tcov.get('roundTransition') else '未确认'}，特殊强制行动={'部分确认' if forced.get('status') == 'partial' else ('已确认' if tcov.get('forcedActionPriority') else '未确认')}。"
             if initiative.get('status') == 'derived':
                 yield "- 行动权已由 ROM 静态循环还原为敏捷扰动权重，敌方额外生成第二权重，写入 64 槽表后按有符号 8 位权重降序排序。相同权重保持原扫描顺序，空槽使用 actor=255。"
+            preemption = turn_order.get('queuePreemption', {})
+            reinforcement = turn_order.get('reinforcementCurrentRound', {})
+            if preemption.get('status') == 'derived' or reinforcement.get('status') == 'derived':
+                yield f"- 特殊行动边界已静态拆开：索引到的普通派发路径不会抢占当前队列头部（抢占={'是' if preemption.get('preemptsCurrentQueue') else '否'}），本回合新增援单位在队列物化后写入，因此不会加入当前回合队列（加入当前回合={'是' if reinforcement.get('joinsCurrentQueue') else '否'}）。未索引的原生脚本若直接改写队列仍保留为待确认边界。"
             if schedule:
                 yield f"- 战役选择表静态扫描已还原为 {schedule.get('count', 0)} 行、步长 {schedule.get('stride', '?')} 的顺序表，但它只决定可进入的战役，不被当作战斗单位 initiative。全局排序仍为 {global_order.get('status', 'unknown')}，回合切换仍为 {round_transition.get('status', 'unknown')}。"
     if WORLD in extra:

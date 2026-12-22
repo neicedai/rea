@@ -174,6 +174,8 @@ class RomTextSemanticsTests(unittest.TestCase):
         self.assertEqual(turn["initiative"]["table"]["capacity"], 64)
         self.assertIn("partyWeight", turn["initiative"]["formula"])
         self.assertIn("stable", turn["initiative"]["table"]["tieBreak"])
+        self.assertFalse(turn["queuePreemption"]["preemptsCurrentQueue"])
+        self.assertFalse(turn["reinforcementCurrentRound"]["joinsCurrentQueue"])
 
     def test_cache_portrait_catalog_and_member_binding_are_candidates(self):
         out = {

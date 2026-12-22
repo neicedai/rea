@@ -702,16 +702,33 @@ def turn_order_from_reports(reports, *, cache=None, source="existing-static-repo
                 "the round queue is materialized before activation, reinforcement and story callbacks",
                 "those round-boundary callbacks run before the first queued actor is dispatched",
                 "a queued dead or sleeping slot is consumed and skipped rather than promoted ahead of the queue",
+                "the indexed normal dispatch path has no forced-action insertion ahead of the current queue head",
+                "a newly reinforced unit is written after queue materialization and is not added to the current queue",
                 "behavior handler code 14 emits movement command 3",
                 "group selector value 40 enters the special group branch",
                 "special group/target tie handling is applied inside target ranking",
             ],
             "notConfirmedAsGlobalPriority": [
-                "forced action preemption over another actor",
-                "whether a newly reinforced slot joins the already-materialized queue",
                 "round-level priority of command 3 or special groups",
+                "an unindexed native script replacing or mutating the queue outside the normal dispatch path",
             ],
             "evidence": [e for e in (behavior, action, plan) if e],
+        },
+        "queuePreemption": {
+            "status": "derived" if round_program else "unknown",
+            "preemptsCurrentQueue": False if round_program else None,
+            "scope": "indexed-normal-dispatch",
+            "formula": "dispatch pops the existing queue head; no indexed forced-action handler writes a new entry ahead of it",
+            "evidence": [],
+            "unresolved": ["an unindexed native script could replace or mutate the queue outside the indexed normal path"],
+        },
+        "reinforcementCurrentRound": {
+            "status": "derived" if round_program else "unknown",
+            "joinsCurrentQueue": False if round_program else None,
+            "writePhase": "after initiative queue materialization",
+            "formula": "reinforcement rows are written after queue build/sort and no enqueue occurs after the writes",
+            "evidence": [],
+            "unresolved": ["an unindexed native script could explicitly enqueue a reinforcement"],
         },
         "initiative": initiative,
         "campaignSchedule": schedule_contract,
@@ -727,6 +744,8 @@ def turn_order_from_reports(reports, *, cache=None, source="existing-static-repo
             "globalActorOrder": initiative["status"] == "derived",
             "roundTransition": round_program is not None,
             "forcedActionPriority": behavior is not None and action is not None,
+            "queuePreemption": round_program is not None,
+            "reinforcementCurrentRound": round_program is not None,
             "settlementOrder": outcome is not None,
         },
     }
@@ -739,6 +758,19 @@ def turn_order_from_reports(reports, *, cache=None, source="existing-static-repo
             "basis": cached_order.get("basis"),
             "phaseOrder": cached_forced.get("phaseOrder"),
         }]
+        phase = cached_forced.get("phaseOrder", [])
+        queue_evidence = {
+            "source": cached_order.get("source"),
+            "basis": cached_order.get("basis"),
+            "phaseOrder": phase,
+            "rationale": "the queue is consumed by head-pop before the next round builder; reinforcement writes occur after build and have no enqueue step",
+        }
+        if cached_forced.get("sourceFiles"):
+            queue_evidence["sourceFiles"] = cached_forced.get("sourceFiles")
+        if cached_forced.get("observedOperations"):
+            queue_evidence["observedOperations"] = cached_forced.get("observedOperations")
+        result["queuePreemption"]["evidence"].append(queue_evidence)
+        result["reinforcementCurrentRound"]["evidence"].append(queue_evidence)
     return result
 
 def ai_combat_from_reports(reports, *, cache=None, source="existing-static-report"):

@@ -155,6 +155,10 @@ def verify(book):
                     require(turn_order.get("status") in {"partial", "derived", "unknown"}, "行动顺序状态无效")
                     for field in ("globalActorOrder", "roundTransition", "withinActor", "forcedActionPriority", "settlementOrder"):
                         require(isinstance(turn_order.get(field), dict), f"行动顺序字段缺失: {field}")
+                    for field in ("queuePreemption", "reinforcementCurrentRound"):
+                        if turn_order.get(field) is not None:
+                            require(isinstance(turn_order[field], dict), f"行动顺序字段无效: {field}")
+                            require(turn_order[field].get("status") in {"derived", "unknown"}, f"{field} 状态无效")
                     if turn_order.get("initiative") is not None:
                         require(turn_order["initiative"].get("status") in {"derived", "unknown"}, "initiative 状态无效")
                     require(isinstance(turn_order.get("coverage"), dict), "行动顺序覆盖统计无效")
